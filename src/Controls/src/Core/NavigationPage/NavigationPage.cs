@@ -538,6 +538,9 @@ namespace Microsoft.Maui.Controls
 		int _waitingCount = 0;
 		NavigationPageToolbar _toolbar;
 		readonly SemaphoreSlim SemaphoreSlim = new SemaphoreSlim(1, 1);
+#if IOS || MACCATALYST
+		TaskCompletionSource _loadedNavigationGate;
+#endif
 
 		partial void Init()
 		{
@@ -744,6 +747,9 @@ namespace Microsoft.Maui.Controls
 				return;
 			}
 
+#if IOS || MACCATALYST
+			TaskCompletionSource loadedNavigationGate = null;
+#endif
 			try
 			{
 				Interlocked.Increment(ref _waitingCount);
@@ -785,9 +791,17 @@ namespace Microsoft.Maui.Controls
 					if (fireNavigatedEvents is not null && Handler is NavigationViewHandler &&
 						CurrentPage is Page destinationPage && destinationPage.HasPendingPlatformLoadedEvent)
 					{
-						// A Loaded handler can start another navigation. Pin the destination and
-						// finish notifying it before allowing the next native request to run.
-						destinationPage.RefreshPlatformLoadedStatus();
+						// Defer navigation started by Loaded before it can read or change the stack.
+						loadedNavigationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+						_loadedNavigationGate = loadedNavigationGate;
+						try
+						{
+							destinationPage.RefreshPlatformLoadedStatus();
+						}
+						finally
+						{
+							_loadedNavigationGate = null;
+						}
 						fireNavigatedEvents(destinationPage);
 						return;
 					}
@@ -803,6 +817,9 @@ namespace Microsoft.Maui.Controls
 				}
 
 				SemaphoreSlim.Release();
+#if IOS || MACCATALYST
+				loadedNavigationGate?.SetResult();
+#endif
 			}
 
 			// Send navigated event to currently visible pages and associated navigation event
@@ -948,6 +965,10 @@ namespace Microsoft.Maui.Controls
 
 			protected async override Task<Page> OnPopAsync(bool animated)
 			{
+#if IOS || MACCATALYST
+				if (Owner._loadedNavigationGate is { } gate)
+					await gate.Task;
+#endif
 				if (Owner.InternalChildren.Count == 1)
 				{
 					return null;
@@ -983,6 +1004,10 @@ namespace Microsoft.Maui.Controls
 
 			protected override Task OnPopToRootAsync(bool animated)
 			{
+#if IOS || MACCATALYST
+				if (Owner._loadedNavigationGate is { } gate)
+					return DeferAsync(gate.Task, () => OnPopToRootAsync(animated));
+#endif
 				if (NavigationStack.Count == 1)
 					return Task.CompletedTask;
 
@@ -1018,6 +1043,10 @@ namespace Microsoft.Maui.Controls
 
 			protected override Task OnPushAsync(Page root, bool animated)
 			{
+#if IOS || MACCATALYST
+				if (Owner._loadedNavigationGate is { } gate)
+					return DeferAsync(gate.Task, () => OnPushAsync(root, animated));
+#endif
 				if (Owner.InternalChildren.Contains(root))
 					return Task.CompletedTask;
 
@@ -1044,6 +1073,14 @@ namespace Microsoft.Maui.Controls
 						Owner?.Pushed?.Invoke(Owner, new NavigationEventArgs(root));
 					});
 			}
+
+#if IOS || MACCATALYST
+			static async Task DeferAsync(Task gate, Func<Task> navigate)
+			{
+				await gate;
+				await navigate();
+			}
+#endif
 
 			protected override void OnRemovePage(Page page)
 			{
