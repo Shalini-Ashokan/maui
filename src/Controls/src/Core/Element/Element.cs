@@ -783,7 +783,7 @@ namespace Microsoft.Maui.Controls
 			if (e == ResourcesChangedEventArgs.StyleSheets)
 				ApplyStyleSheets();
 			else
-				OnParentResourcesChangedKeys(e.Keys, e.ResolveValue);
+				OnParentResourcesChangedKeys(e.Keys, e.ResolveValue, e.IsRemoval);
 		}
 
 		internal virtual void OnParentResourcesChanged(IEnumerable<KeyValuePair<string, object>> values)
@@ -803,9 +803,9 @@ namespace Microsoft.Maui.Controls
 		/// <summary>
 		/// Called when parent resources change, using keys and a resolver to avoid resolving lazy resources.
 		/// </summary>
-		internal virtual void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
+		internal virtual void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, bool isRemoval)
 		{
-			OnResourcesChangedKeys(keys, resolver);
+			OnResourcesChangedKeys(keys, resolver, isRemoval);
 		}
 
 		internal override bool OnRemoveDynamicResource(BindableProperty property, SetterSpecificity specificity)
@@ -841,7 +841,7 @@ namespace Microsoft.Maui.Controls
 			if (e == ResourcesChangedEventArgs.StyleSheets)
 				ApplyStyleSheets();
 			else
-				OnResourcesChangedKeys(e.Keys, e.ResolveValue);
+				OnResourcesChangedKeys(e.Keys, e.ResolveValue, e.IsRemoval);
 		}
 
 		internal void OnResourcesChanged(IEnumerable<KeyValuePair<string, object>> values)
@@ -914,7 +914,7 @@ namespace Microsoft.Maui.Controls
 		/// Called when resources change, using keys and a resolver to avoid resolving lazy resources.
 		/// Values are looked up on-demand only for resources that are actually bound via DynamicResource.
 		/// </summary>
-		internal void OnResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
+		internal void OnResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, bool isRemoval = false)
 		{
 			if (keys == null)
 				return;
@@ -922,7 +922,7 @@ namespace Microsoft.Maui.Controls
 			// Notify change handlers with keys + resolver (they can resolve on-demand)
 			if (_changeHandlers != null)
 			{
-				var e = new ResourcesChangedEventArgs(keys, resolver);
+				var e = new ResourcesChangedEventArgs(keys, resolver, isRemoval);
 				foreach (Action<object, ResourcesChangedEventArgs> handler in _changeHandlers.ToList())
 					handler(this, e);
 			}
@@ -950,6 +950,21 @@ namespace Microsoft.Maui.Controls
 				}
 				if (changedResources == null)
 					continue;
+
+				if (isRemoval)
+				{
+					// Implicit styles must fall back to an ancestor or be unapplied when removed.
+					var mergedStyle = MergedStyle.GetFor(this);
+					foreach ((BindableProperty property, SetterSpecificity specificity) in changedResources)
+					{
+						if (mergedStyle?.IsImplicitStyleProperty(property) == true)
+						{
+							this.TryGetResource(key, out var fallback);
+							OnResourceChanged(property, fallback, specificity);
+						}
+					}
+					continue;
+				}
 
 				// Only now do we look up the value - on demand
 				object value = resolver(key);

@@ -270,7 +270,7 @@ namespace Microsoft.Maui.Controls
 
 		void Item_ValuesChanged(object sender, ResourcesChangedEventArgs e)
 		{
-			OnKeysChanged(e.Keys);
+			OnKeysChanged(e.Keys, e.IsRemoval);
 		}
 
 		void ICollection<KeyValuePair<string, object>>.Add(KeyValuePair<string, object> item)
@@ -380,9 +380,16 @@ namespace Microsoft.Maui.Controls
 		/// <summary>Removes the key-value pair identified by the specified key.</summary>
 		/// <param name="key">The identifier of the item to remove.</param>
 		/// <returns><see langword="true"/> if the key existed and was removed; otherwise, <see langword="false"/>.</returns>
+		/// <remarks>Removing an implicit style reapplies the next available implicit style, if any.</remarks>
 		public bool Remove(string key)
 		{
-			return _innerDictionary.Remove(key) || (_mergedInstance?.Remove(key) ?? false);
+			if (_innerDictionary.Remove(key))
+			{
+				OnKeysChanged(new[] { key }, isRemoval: true);
+				return true;
+			}
+
+			return _mergedInstance?.Remove(key) ?? false;
 		}
 
 		/// <summary>Gets the collection of values stored in the dictionary.</summary>
@@ -563,11 +570,11 @@ namespace Microsoft.Maui.Controls
 			OnKeysChanged(new[] { key });
 		}
 
-		void OnKeysChanged(IEnumerable<string> keys)
+		void OnKeysChanged(IEnumerable<string> keys, bool isRemoval = false)
 		{
 			if (keys == null)
 				return;
-			RaiseValuesChanged(new ResourcesChangedEventArgs(keys, ResolveKey));
+			RaiseValuesChanged(new ResourcesChangedEventArgs(keys, ResolveKey, isRemoval));
 		}
 
 		object ResolveKey(string key) => TryGetValue(key, out var value) ? value : null;

@@ -249,14 +249,7 @@ namespace Microsoft.Maui.Controls
 
 			foreach (var (target, specificity) in targets)
 			{
-				var mergedStyle = target switch
-				{
-					StyleableElement element => element._mergedStyle,
-					Span span => span._mergedStyle,
-					ImageSource imageSource => imageSource._mergedStyle,
-					Shadow shadow => shadow._mergedStyle,
-					_ => null
-				};
+				var mergedStyle = MergedStyle.GetFor(target);
 				if (mergedStyle != null && mergedStyle.ContainsStyle(this))
 					mergedStyle.Reapply();
 				else

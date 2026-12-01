@@ -139,6 +139,17 @@ namespace Microsoft.Maui.Controls
 				|| (ClassStyles?.Any(s => s?.ContainsStyle(style, Target) == true) ?? false)
 				|| (_style as Style)?.ContainsStyle(style, Target) == true;
 
+		internal static MergedStyle GetFor(BindableObject target) => target switch
+		{
+			StyleableElement element => element._mergedStyle,
+			Span span => span._mergedStyle,
+			ImageSource imageSource => imageSource._mergedStyle,
+			Shadow shadow => shadow._mergedStyle,
+			_ => null
+		};
+
+		internal bool IsImplicitStyleProperty(BindableProperty property) => _implicitStyles.Contains(property);
+
 		void OnClassStyleChanged()
 		{
 			ClassStyles = _classStyleProperties.Select(p => (Target.GetValue(p) as IList<Style>)?.FirstOrDefault(s => s.CanBeAppliedTo(TargetType))).ToList();

@@ -658,6 +658,167 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			Assert.Null(button.BackgroundColor);
 		}
 
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void RemovingImplicitStyleUnappliesVisualState(bool hasApplicationStyle, bool pointerOver)
+		{
+			if (hasApplicationStyle)
+			{
+				Application.Current.Resources.Add(new Style(typeof(Button))
+				{
+					Setters =
+					{
+						new Setter { Property = Button.BackgroundColorProperty, Value = Colors.Blue },
+						new Setter
+						{
+							Property = VisualStateManager.VisualStateGroupsProperty,
+							Value = new VisualStateGroupList
+							{
+								new VisualStateGroup
+								{
+									States = { new VisualState { Name = "Normal" }, new VisualState { Name = "PointerOver" } }
+								}
+							}
+						}
+					}
+				});
+			}
+
+			var first = new Button();
+			var second = new Button();
+			var page = new ContentPage
+			{
+				Content = new VerticalStackLayout { Children = { first, second } }
+			};
+			var redStyle = CreateButtonVisualStateStyle(Colors.Red);
+			var greenStyle = CreateButtonVisualStateStyle(Colors.Green);
+			var key = typeof(Button).FullName;
+
+			page.Resources.Add(key, redStyle);
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(first.Background).Color);
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(second.Background).Color);
+			if (pointerOver)
+			{
+				Assert.True(VisualStateManager.GoToState(first, "PointerOver"));
+				Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(first.Background).Color);
+			}
+
+			Assert.True(page.Resources.Remove(key));
+			Assert.Equal(Button.BackgroundProperty.DefaultValue, first.Background);
+			Assert.Equal(Button.BackgroundProperty.DefaultValue, second.Background);
+			if (hasApplicationStyle)
+			{
+				Assert.Equal(Colors.Blue, first.BackgroundColor);
+				Assert.Equal(Colors.Blue, second.BackgroundColor);
+			}
+
+			page.Resources.Add(key, greenStyle);
+			Assert.Equal(Colors.Green, Assert.IsType<SolidColorBrush>(first.Background).Color);
+			Assert.Equal(Colors.Green, Assert.IsType<SolidColorBrush>(second.Background).Color);
+
+			page.Resources[key] = redStyle;
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(first.Background).Color);
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(second.Background).Color);
+		}
+
+		[Fact]
+		public void RemovingImplicitStylePreservesExplicitAndCloserStyles()
+		{
+			var explicitButton = new Button { Style = CreateButtonVisualStateStyle(Colors.Green) };
+			var closerButton = new Button();
+			closerButton.Resources.Add(CreateButtonVisualStateStyle(Colors.Yellow));
+			var closerMergedButton = new Button();
+			var inheritedButton = new Button();
+			var page = new ContentPage
+			{
+				Content = new VerticalStackLayout { Children = { explicitButton, closerButton, closerMergedButton, inheritedButton } }
+			};
+			var key = typeof(Button).FullName;
+			page.Resources.MergedDictionaries.Add(new ResourceDictionary { CreateButtonVisualStateStyle(Colors.Blue) });
+			page.Resources.Add(key, CreateButtonVisualStateStyle(Colors.Red));
+			closerMergedButton.Resources.MergedDictionaries.Add(new ResourceDictionary { CreateButtonVisualStateStyle(Colors.Yellow) });
+
+			Assert.Equal(Colors.Green, Assert.IsType<SolidColorBrush>(explicitButton.Background).Color);
+			Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(closerButton.Background).Color);
+			Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(closerMergedButton.Background).Color);
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(inheritedButton.Background).Color);
+
+			Assert.True(page.Resources.Remove(key));
+			Assert.Equal(Colors.Green, Assert.IsType<SolidColorBrush>(explicitButton.Background).Color);
+			Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(closerButton.Background).Color);
+			Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(closerMergedButton.Background).Color);
+			Assert.Equal(Colors.Blue, Assert.IsType<SolidColorBrush>(inheritedButton.Background).Color);
+
+			explicitButton.Style = null;
+			Assert.Equal(Colors.Blue, Assert.IsType<SolidColorBrush>(explicitButton.Background).Color);
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void RemovingImplicitStyleFromMergedDictionaryUnappliesState(bool applicationResources)
+		{
+			var button = new Button();
+			var page = new ContentPage { Content = button };
+#pragma warning disable CS0618 // Type or member is obsolete
+			Application.Current.MainPage = page;
+#pragma warning restore CS0618
+			var key = typeof(Button).FullName;
+			var dictionary = new ResourceDictionary { CreateButtonVisualStateStyle(Colors.Red) };
+			if (applicationResources)
+				Application.Current.Resources.MergedDictionaries.Add(dictionary);
+			else
+			{
+				Application.Current.Resources.Add(new Style(typeof(Button))
+				{
+					Setters = { new Setter { Property = Button.BackgroundColorProperty, Value = Colors.Blue } }
+				});
+				page.Resources.MergedDictionaries.Add(dictionary);
+			}
+
+			Assert.Equal(Colors.Red, Assert.IsType<SolidColorBrush>(button.Background).Color);
+			Assert.True(dictionary.Remove(key));
+			Assert.Equal(Button.BackgroundProperty.DefaultValue, button.Background);
+			if (!applicationResources)
+				Assert.Equal(Colors.Blue, button.BackgroundColor);
+		}
+
+		static Style CreateButtonVisualStateStyle(Color color)
+		{
+			return new Style(typeof(Button))
+			{
+				Setters =
+				{
+					new Setter
+					{
+						Property = VisualStateManager.VisualStateGroupsProperty,
+						Value = new VisualStateGroupList
+						{
+							new VisualStateGroup
+							{
+								States =
+								{
+									new VisualState
+									{
+										Name = "Normal",
+										Setters = { new Setter { Property = Button.BackgroundProperty, Value = new SolidColorBrush(color) } }
+									},
+									new VisualState
+									{
+										Name = "PointerOver",
+										Setters = { new Setter { Property = Button.BackgroundProperty, Value = new SolidColorBrush(color) } }
+									}
+								}
+							}
+						}
+					}
+				}
+			};
+		}
+
 		[Fact]
 		public void MultipleStylesCanShareTheSameClassName()
 		{

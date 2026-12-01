@@ -71,6 +71,24 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void RemovingDynamicResourceKeepsValueAndRegistration(bool hasFallback)
+		{
+			var label = new Label();
+			if (hasFallback)
+				label.Resources.MergedDictionaries.Add(new ResourceDictionary { { "text", "fallback" } });
+			label.Resources.Add("text", "before");
+			label.SetDynamicResource(Label.TextProperty, "text");
+
+			Assert.True(label.Resources.Remove("text"));
+			Assert.Equal("before", label.Text);
+
+			label.Resources.Add("text", "after");
+			Assert.Equal("after", label.Text);
+		}
+
 		[Fact]
 		public void SourceDictionaryForwardsValueChanges()
 		{

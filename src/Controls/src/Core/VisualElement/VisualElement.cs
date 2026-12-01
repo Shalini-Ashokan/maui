@@ -1703,14 +1703,14 @@ namespace Microsoft.Maui.Controls
 				OnResourcesChangedKeys(filteredKeys);
 		}
 
-		internal override void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
+		internal override void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, bool isRemoval)
 		{
 			if (keys == null)
 				return;
 
 			if (!((IResourcesProvider)this).IsResourcesCreated || Resources.Count == 0)
 			{
-				base.OnParentResourcesChangedKeys(keys, resolver);
+				base.OnParentResourcesChangedKeys(keys, resolver, isRemoval);
 				return;
 			}
 
@@ -1731,7 +1731,7 @@ namespace Microsoft.Maui.Controls
 					// Key doesn't exist in our resources, include it
 					filteredKeys.Add(key);
 				}
-				else if (key.StartsWith(Style.StyleClassPrefix, StringComparison.Ordinal))
+				else if (!isRemoval && key.StartsWith(Style.StyleClassPrefix, StringComparison.Ordinal))
 				{
 					// Style classes need to be merged - child's styles combined with parent's styles
 					var parentStyles = resolver?.Invoke(key) as List<Style>;
@@ -1754,7 +1754,7 @@ namespace Microsoft.Maui.Controls
 				OnResourcesChanged(mergedStyleClasses);
 
 			if (filteredKeys.Count != 0)
-				OnResourcesChangedKeys(filteredKeys, resolver);
+				OnResourcesChangedKeys(filteredKeys, resolver, isRemoval);
 		}
 
 		internal void UnmockBounds() => _mockX = _mockY = _mockWidth = _mockHeight = -1;
