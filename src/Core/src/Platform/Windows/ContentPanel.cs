@@ -79,7 +79,8 @@ namespace Microsoft.Maui.Platform
 			if (_contentClipHost is not null)
 			{
 				_contentClipHost.UpdateLayoutOwner();
-				_contentClipHost.Measure(availableSize);
+				var width = _contentClipHost.AdjustMeasureWidth(availableSize.Width);
+				_contentClipHost.Measure(new global::Windows.Foundation.Size(width, availableSize.Height));
 				measured = _contentClipHost.DesiredSize;
 			}
 			else

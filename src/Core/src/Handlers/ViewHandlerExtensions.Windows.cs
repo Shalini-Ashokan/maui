@@ -1,5 +1,6 @@
 ﻿using System;
 using Microsoft.Maui.Graphics;
+using Microsoft.Maui.Platform;
 using WSize = global::Windows.Foundation.Size;
 
 namespace Microsoft.Maui
@@ -65,6 +66,11 @@ namespace Microsoft.Maui
 
 			widthConstraint = AdjustForExplicitSize(widthConstraint, platformView.Width);
 			heightConstraint = AdjustForExplicitSize(heightConstraint, platformView.Height);
+
+			if (platformView is MauiPanel panel)
+			{
+				widthConstraint = panel.AdjustMeasureWidth(widthConstraint);
+			}
 
 			var measureConstraint = new global::Windows.Foundation.Size(widthConstraint, heightConstraint);
 
