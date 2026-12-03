@@ -253,13 +253,23 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 			}
 
 			base.ViewWillLayoutSubviews();
-			LayoutEmptyView();
+			if (ItemsView is not StructuredItemsView)
+			{
+				LayoutEmptyView();
+			}
+
 			InvalidateMeasureIfContentSizeChanged();
 		}
 
 		public override void ViewDidLayoutSubviews()
 		{
 			base.ViewDidLayoutSubviews();
+
+			if (ItemsView is StructuredItemsView)
+			{
+				// Supplementary views can change size during the native layout pass.
+				LayoutEmptyView();
+			}
 
 			InvalidateMeasureIfContentSizeChanged(afterLayout: true);
 		}
@@ -321,7 +331,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 			return OperatingSystem.IsIOSVersionAtLeast(15);
 		}
 
-    [UnconditionalSuppressMessage("Memory", "MEM0003", Justification = "Proven safe in test: MemoryTests.HandlerDoesNotLeak")]
+		[UnconditionalSuppressMessage("Memory", "MEM0003", Justification = "Proven safe in test: MemoryTests.HandlerDoesNotLeak")]
 		private void MovedToWindow(object sender, EventArgs e)
 		{
 			if (CollectionView?.Window != null)
@@ -847,7 +857,25 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 
 		private protected virtual void AttachingToWindow()
 		{
+			var itemsView = ItemsView;
+			if (!_initialized || itemsView is not StructuredItemsView ||
+				itemsView.Handler is not ItemsViewHandler2<TItemsView> handler || handler.Controller != this)
+			{
+				return;
+			}
 
+			UpdateEmptyViewVisibility(IsEmptySource());
+
+			if (_emptyViewDisplayed && _emptyUIView is not null)
+			{
+				if (_emptyUIView.Superview != CollectionView)
+				{
+					CollectionView.AddSubview(_emptyUIView);
+				}
+
+				LayoutEmptyView();
+				CollectionView.SetNeedsLayout();
+			}
 		}
 
 		private protected virtual void DetachingFromWindow()

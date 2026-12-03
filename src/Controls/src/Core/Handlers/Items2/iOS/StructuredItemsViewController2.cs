@@ -206,14 +206,20 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 		internal override CGRect LayoutEmptyView()
 		{
 			var emptyViewFrame = base.LayoutEmptyView();
-			var footerView = CollectionView.ViewWithTag(FooterTag);
+			var itemsView = ItemsView;
+			var footerView = itemsView is not null && (itemsView.Footer is not null || itemsView.FooterTemplate is not null)
+				? CollectionView.ViewWithTag(FooterTag)
+				: null;
 
 			if (footerView is not null)
 			{
-				if (emptyViewFrame.Height > 0)
-					footerView.Frame = new CGRect(footerView.Frame.X, emptyViewFrame.Bottom, footerView.Frame.Width, footerView.Frame.Height);
-				else
-					footerView.Frame = new CGRect(footerView.Frame.X, CollectionView.ContentSize.Height - footerView.Frame.Height, footerView.Frame.Width, footerView.Frame.Height);
+				var frame = footerView.Frame;
+				var y = emptyViewFrame.Height > 0
+					? emptyViewFrame.Bottom
+					: CollectionView.ContentSize.Height - frame.Height;
+
+				if (frame.Y != y)
+					footerView.Frame = new CGRect(frame.X, y, frame.Width, frame.Height);
 			}
 
 			return emptyViewFrame;
@@ -221,20 +227,27 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 
 		protected override CGRect DetermineEmptyViewFrame()
 		{
+			var itemsView = ItemsView;
 			nfloat headerHeight = 0;
-			var headerView = CollectionView.ViewWithTag(HeaderTag);
+			var headerView = itemsView is not null && (itemsView.Header is not null || itemsView.HeaderTemplate is not null)
+				? CollectionView.ViewWithTag(HeaderTag)
+				: null;
 
 			if (headerView != null)
 				headerHeight = headerView.Frame.Height;
 
 			nfloat footerHeight = 0;
-			var footerView = CollectionView.ViewWithTag(FooterTag);
+			var footerView = itemsView is not null && (itemsView.Footer is not null || itemsView.FooterTemplate is not null)
+				? CollectionView.ViewWithTag(FooterTag)
+				: null;
 
 			if (footerView != null)
 				footerHeight = footerView.Frame.Height;
 
-			return new CGRect(CollectionView.Frame.X, CollectionView.Frame.Y + headerHeight, CollectionView.Frame.Width,
-							Math.Abs(CollectionView.Frame.Height - (headerHeight + footerHeight)));
+			// The empty view is a child of the collection view, so its frame uses content coordinates.
+			var bounds = CollectionView.Bounds;
+			return new CGRect(0, headerHeight, bounds.Width,
+							Math.Abs(bounds.Height - (headerHeight + footerHeight)));
 		}
 
 		public override void ViewWillLayoutSubviews()

@@ -23,6 +23,185 @@ namespace Microsoft.Maui.DeviceTests
 		[InlineData(false, true)]
 		[InlineData(true, false)]
 		[InlineData(true, true)]
+		public async Task ReassignedEmptyViewIsVisibleAfterLayoutReset(bool useGrid, bool isGrouped)
+		{
+			EnsureHandlerCreated(builder => builder.ConfigureMauiHandlers(handlers =>
+			{
+				SetupShellHandlers(handlers);
+				handlers.AddHandler<CollectionView, CollectionViewHandler2>();
+				handlers.AddHandler<Grid, LayoutHandler>();
+				handlers.AddHandler<Label, LabelHandler>();
+			}));
+
+			var collectionView = new CollectionView
+			{
+				IsGrouped = isGrouped,
+				ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 12 }
+			};
+			var page = new ContentPage { Content = new Grid { Children = { collectionView } } };
+			var shell = new Shell { CurrentItem = page, FlyoutBehavior = FlyoutBehavior.Disabled };
+			Label emptyLabel = null;
+
+			object CreateEmptyView()
+			{
+				if (!useGrid)
+				{
+					return "No items";
+				}
+
+				emptyLabel = new Label { Text = "No items", VerticalOptions = LayoutOptions.Center };
+				return new Grid { Children = { emptyLabel } };
+			}
+
+			bool EmptyViewIsVisible()
+			{
+				if (collectionView.Handler is not CollectionViewHandler2 handler)
+				{
+					return false;
+				}
+
+				var nativeView = handler.Controller.CollectionView;
+				var emptyView = nativeView.ViewWithTag(ItemsViewController2<ReorderableItemsView>.EmptyTag);
+				var content = useGrid ? emptyLabel?.Handler?.PlatformView as UIView : emptyView;
+				if (nativeView.Window is null || nativeView.Hidden || emptyView is null ||
+					emptyView.Superview != nativeView || emptyView.Hidden || emptyView.Alpha <= 0 ||
+					content is null || content.Window is null || content.Hidden || content.Alpha <= 0)
+				{
+					return false;
+				}
+
+				var frame = content.ConvertRectToView(content.Bounds, nativeView);
+				var bounds = nativeView.Bounds;
+				var centerX = frame.X + frame.Width / 2;
+				var centerY = frame.Y + frame.Height / 2;
+				return frame.Width > 0 && frame.Height > 0 &&
+					centerX >= bounds.X && centerX <= bounds.X + bounds.Width &&
+					centerY >= bounds.Y && centerY <= bounds.Y + bounds.Height;
+			}
+
+			var route = nameof(ReassignedEmptyViewIsVisibleAfterLayoutReset);
+			Routing.RegisterRoute(route, typeof(ContentPage));
+
+			try
+			{
+				await CreateHandlerAndAddToWindow<IWindowHandler>(shell, async _ =>
+				{
+					await shell.GoToAsync(route, false);
+					collectionView.Header = "Header";
+					collectionView.Footer = "Footer";
+					collectionView.EmptyView = CreateEmptyView();
+					collectionView.ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Horizontal) { ItemSpacing = 12 };
+					await shell.GoToAsync("..", false);
+
+					if (!isGrouped)
+					{
+						await AssertEventually(() =>
+						{
+							var handler = collectionView.Handler as CollectionViewHandler2;
+							var nativeView = handler?.Controller.CollectionView;
+							return nativeView?.ViewWithTag(StructuredItemsViewController2<ReorderableItemsView>.HeaderTag) is not null &&
+								nativeView.ViewWithTag(StructuredItemsViewController2<ReorderableItemsView>.FooterTag) is not null;
+						}, message: "The header and footer should be realized before they are reset.");
+					}
+
+					await shell.GoToAsync(route, false);
+					collectionView.Header = null;
+					collectionView.Footer = null;
+					collectionView.EmptyView = null;
+					collectionView.ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 12 };
+					collectionView.EmptyView = CreateEmptyView();
+					await shell.GoToAsync("..", false);
+
+					await AssertEventually(EmptyViewIsVisible,
+						message: "The reassigned EmptyView should be visible after returning to the CollectionView.");
+
+					if (isGrouped)
+						collectionView.ItemsSource = new[] { new[] { "Item" } };
+					else
+						collectionView.ItemsSource = new[] { "Item" };
+
+					await AssertEventually(() =>
+					{
+						var handler = collectionView.Handler as CollectionViewHandler2;
+						return handler is not null &&
+							handler.Controller.CollectionView.ViewWithTag(ItemsViewController2<ReorderableItemsView>.EmptyTag) is null;
+					}, message: "The EmptyView should be hidden when items are present.");
+
+					collectionView.ItemsSource = null;
+					await AssertEventually(EmptyViewIsVisible,
+						message: "The EmptyView should be visible again when the source is empty.");
+				});
+			}
+			finally
+			{
+				Routing.UnRegisterRoute(route);
+			}
+		}
+
+		[Fact]
+		public async Task EmptyViewReattachesAndIgnoresRemovedSupplementaryViews()
+		{
+			EnsureHandlerCreated(builder => builder.ConfigureMauiHandlers(handlers =>
+			{
+				handlers.AddHandler<CollectionView, CollectionViewHandler2>();
+				handlers.AddHandler<Grid, LayoutHandler>();
+			}));
+
+			var collectionView = new CollectionView
+			{
+				HeightRequest = 200,
+				WidthRequest = 250,
+				FlowDirection = FlowDirection.LeftToRight
+			};
+			var layout = new Grid
+			{
+				HeightRequest = 260,
+				WidthRequest = 300,
+				Padding = new Thickness(15, 25, 0, 0),
+				Children = { collectionView }
+			};
+
+			await CreateHandlerAndAddToWindow<LayoutHandler>(layout, async _ =>
+			{
+				var handler = Assert.IsType<CollectionViewHandler2>(collectionView.Handler);
+				var nativeView = handler.Controller.CollectionView;
+				await AssertEventually(() => nativeView.Bounds.Width > 0 && nativeView.Bounds.Height > 0);
+				Assert.True(nativeView.Frame.X > 0 && nativeView.Frame.Y > 0);
+
+				var staleFrame = new CGRect(0, 0, nativeView.Bounds.Width, nativeView.Bounds.Height);
+				using var staleHeader = new UIView(staleFrame) { Tag = StructuredItemsViewController2<ReorderableItemsView>.HeaderTag };
+				using var staleFooter = new UIView(staleFrame) { Tag = StructuredItemsViewController2<ReorderableItemsView>.FooterTag };
+				nativeView.AddSubview(staleHeader);
+				nativeView.AddSubview(staleFooter);
+
+				try
+				{
+					collectionView.EmptyView = "No items";
+					var emptyView = nativeView.ViewWithTag(ItemsViewController2<ReorderableItemsView>.EmptyTag);
+					Assert.NotNull(emptyView);
+					Assert.Equal(new CGRect(0, 0, nativeView.Bounds.Width, nativeView.Bounds.Height), emptyView.Frame);
+
+					var parent = nativeView.Superview;
+					Assert.NotNull(parent);
+					nativeView.RemoveFromSuperview();
+					// Simulate the native empty view being detached while the collection is offscreen.
+					emptyView.RemoveFromSuperview();
+					parent.AddSubview(nativeView);
+					Assert.Same(nativeView, emptyView.Superview);
+				}
+				finally
+				{
+					staleHeader.RemoveFromSuperview();
+					staleFooter.RemoveFromSuperview();
+				}
+			});
+		}
+
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
 		public async Task CollectionViewInScrollViewExpandsToContent(bool useStackLayout, bool isGrouped)
 		{
 			EnsureHandlerCreated(builder =>
