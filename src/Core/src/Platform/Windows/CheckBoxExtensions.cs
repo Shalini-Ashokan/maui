@@ -11,6 +11,37 @@ namespace Microsoft.Maui.Platform
 			platformCheckBox.IsChecked = check.IsChecked;
 		}
 
+		internal static void UpdateBackgroundResources(this CheckBox platformCheckBox, ICheckBox check)
+		{
+			var brush = check.Background.IsNullOrEmpty() || check.Background is ImageSourcePaint
+				? null
+				: platformCheckBox.Background;
+
+			if (brush is null)
+				platformCheckBox.Resources.RemoveKeys(_backgroundResourceKeys);
+			else
+				platformCheckBox.Resources.SetValueForAllKey(_backgroundResourceKeys, brush);
+
+			platformCheckBox.RefreshThemeResources();
+		}
+
+		// WinUI's state storyboards replace the root background, not just the check mark fill.
+		static readonly string[] _backgroundResourceKeys =
+		{
+			"CheckBoxBackgroundUnchecked",
+			"CheckBoxBackgroundUncheckedPointerOver",
+			"CheckBoxBackgroundUncheckedPressed",
+			"CheckBoxBackgroundUncheckedDisabled",
+			"CheckBoxBackgroundChecked",
+			"CheckBoxBackgroundCheckedPointerOver",
+			"CheckBoxBackgroundCheckedPressed",
+			"CheckBoxBackgroundCheckedDisabled",
+			"CheckBoxBackgroundIndeterminate",
+			"CheckBoxBackgroundIndeterminatePointerOver",
+			"CheckBoxBackgroundIndeterminatePressed",
+			"CheckBoxBackgroundIndeterminateDisabled",
+		};
+
 		public static void UpdateForeground(this CheckBox platformCheckBox, ICheckBox check)
 		{
 			var tintBrush = check.Foreground?.ToPlatform();

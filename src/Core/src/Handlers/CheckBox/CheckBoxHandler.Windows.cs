@@ -71,6 +71,12 @@ namespace Microsoft.Maui.Handlers
 			handler.PlatformView?.UpdateForeground(check);
 		}
 
+		internal static void MapBackground(ICheckBoxHandler handler, ICheckBox check)
+		{
+			ViewHandler.MapBackground(handler, check);
+			handler.PlatformView?.UpdateBackgroundResources(check);
+		}
+
 		void OnChecked(object sender, RoutedEventArgs e)
 		{
 			if (sender is CheckBox platformView && VirtualView != null)
