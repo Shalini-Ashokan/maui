@@ -256,6 +256,29 @@ namespace Microsoft.Maui.Controls.Platform.Compatibility
 			base.ViewWillAppear(animated);
 		}
 
+		public override void LoadView()
+		{
+			View = new FlyoutRootView { AutoresizingMask = UIViewAutoresizing.FlexibleWidth | UIViewAutoresizing.FlexibleHeight };
+		}
+
+		sealed class FlyoutRootView : UIView, IUIViewLifeCycleEvents
+		{
+			[UnconditionalSuppressMessage("Memory", "MEM0002", Justification = IUIViewLifeCycleEvents.UnconditionalSuppressMessage)]
+			EventHandler _movedToWindow;
+
+			event EventHandler IUIViewLifeCycleEvents.MovedToWindow
+			{
+				add => _movedToWindow += value;
+				remove => _movedToWindow -= value;
+			}
+
+			public override void MovedToWindow()
+			{
+				base.MovedToWindow();
+				_movedToWindow?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
 		public override void ViewDidLoad()
 		{
 			base.ViewDidLoad();

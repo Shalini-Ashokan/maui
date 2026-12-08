@@ -1772,6 +1772,46 @@ namespace Microsoft.Maui.DeviceTests
 			});
 		}
 
+		[Fact]
+		public async Task ReplacingShellRootRepeatedlyReleasesOldShells()
+		{
+			SetupBuilder(typeof(ShellRenderer));
+			var window = new Microsoft.Maui.Controls.Window(new ContentPage());
+
+			await CreateHandlerAndAddToWindow<IWindowHandler>(window, async _ =>
+			{
+				var references = new List<WeakReference>();
+				for (var i = 0; i < 3; i++)
+					references.AddRange(await ReplaceShellAsync());
+
+				await AssertionExtensions.WaitForGC(references.ToArray());
+			});
+
+			async Task<WeakReference[]> ReplaceShellAsync()
+			{
+				var label = new Label { Text = "Shell content" };
+				var page = new ContentPage { Content = label };
+				var shell = new Shell
+				{
+					CurrentItem = new ShellContent { ContentTemplate = new DataTemplate(() => page) }
+				};
+
+				window.Page = shell;
+				await OnLoadedAsync(label);
+				Assert.True(shell.IsLoaded);
+				var renderer = Assert.IsAssignableFrom<ShellRenderer>(shell.Handler);
+
+				var replacement = new ContentPage();
+				window.Page = replacement;
+				await OnLoadedAsync(replacement);
+				await AssertEventually(() => renderer.Handle == IntPtr.Zero &&
+					shell.Handler is null && page.Handler is null && label.Handler is null);
+				Assert.Same(replacement, window.Page);
+
+				return [new WeakReference(shell), new WeakReference(page), new WeakReference(label)];
+			}
+		}
+
 		[Fact(DisplayName = "Shell Flyout Table View Has ScrollsToTop Disabled")]
 		public async Task ShellFlyoutTableViewScrollsToTopIsDisabled()
 		{
