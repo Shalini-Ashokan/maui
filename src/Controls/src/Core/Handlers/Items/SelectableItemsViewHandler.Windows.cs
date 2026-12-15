@@ -7,6 +7,7 @@ using Microsoft.Maui.Controls.Platform;
 using Microsoft.Maui.Handlers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using WASDKListViewSelectionMode = Microsoft.UI.Xaml.Controls.ListViewSelectionMode;
@@ -22,7 +23,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 		PointerEventHandler _deselectPointerCanceled;
 		TappedEventHandler _deselectTapped;
 		DoubleTappedEventHandler _deselectDoubleTapped;
-		ListViewBaseItem _deselectCandidate;
+		SelectorItem _deselectCandidate;
 		object _deselectCandidateItem;
 		int _deselectCandidateIndex = -1;
 
@@ -96,7 +97,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 		void OnDeselectPointerPressed(object sender, PointerRoutedEventArgs args)
 		{
 			ClearDeselectCandidate();
-			if (args.Handled || ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true } ||
+			if (ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true } ||
 				sender is not ListViewBase platformView)
 				return;
 
@@ -143,11 +144,11 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 			_deselectCandidateIndex = -1;
 		}
 
-		static ListViewBaseItem GetItemContainer(DependencyObject source, ListViewBase platformView)
+		static SelectorItem GetItemContainer(DependencyObject source, ListViewBase platformView)
 		{
 			for (var current = source; current != null && !ReferenceEquals(current, platformView); current = VisualTreeHelper.GetParent(current))
 			{
-				if (current is ListViewBaseItem container)
+				if (current is SelectorItem container)
 					return container;
 			}
 			return null;
