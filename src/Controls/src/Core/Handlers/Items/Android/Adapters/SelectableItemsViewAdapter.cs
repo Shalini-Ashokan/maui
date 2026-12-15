@@ -97,6 +97,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 					return;
 
 				case SelectionMode.Single:
+				case SelectionMode.SingleDeselect:
 					var selectedItem = selectableItemsView.SelectedItem;
 					if (selectedItem == null)
 					{
@@ -146,6 +147,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 					return Array.Empty<int>();
 
 				case SelectionMode.Single:
+				case SelectionMode.SingleDeselect:
 					var selectedItem = ItemsView.SelectedItem;
 					if (selectedItem == null)
 					{
@@ -200,7 +202,9 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 				UpdateMauiSelection(adapterPosition);
 				// Unconditionally sync visual state for Single mode.
 				// Handles value-equal items where PropertyChanged is suppressed.
-				if (ItemsView.SelectedItem is not null && ItemsView.SelectionMode == SelectionMode.Single && sender is SelectableViewHolder clickedHolder)
+				if (ItemsView.SelectedItem is not null &&
+					ItemsView.SelectionMode is SelectionMode.Single or SelectionMode.SingleDeselect &&
+					sender is SelectableViewHolder clickedHolder)
 				{
 					ClearPlatformSelection();
 					clickedHolder.IsSelected = true;
@@ -219,6 +223,12 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 					return;
 				case SelectionMode.Single:
 					ItemsView.SelectedItem = ItemsSource.GetItem(adapterPosition);
+					return;
+				case SelectionMode.SingleDeselect:
+					if (ItemsView.SelectedItem is not null && GetPositionForItem(ItemsView.SelectedItem) == adapterPosition)
+						ItemsView.SelectedItem = null;
+					else
+						ItemsView.SelectedItem = ItemsSource.GetItem(adapterPosition);
 					return;
 				case SelectionMode.Multiple:
 					var item = ItemsSource.GetItem(adapterPosition);

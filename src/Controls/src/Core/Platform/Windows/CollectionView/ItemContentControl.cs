@@ -229,7 +229,7 @@ namespace Microsoft.Maui.Controls.Platform
 			if (itemsView is SelectableItemsView selectableItemsView && selectableItemsView.SelectionMode is not SelectionMode.None)
 			{
 				bool isSelected = false;
-				if (selectableItemsView.SelectionMode == SelectionMode.Single)
+				if (selectableItemsView.SelectionMode is SelectionMode.Single or SelectionMode.SingleDeselect)
 					isSelected = object.Equals(selectableItemsView.SelectedItem, FormsDataContext);
 				else
 					isSelected = selectableItemsView.SelectedItems.Contains(FormsDataContext);

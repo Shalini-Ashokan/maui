@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Maui.Controls.Platform;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using WItemsView = Microsoft.UI.Xaml.Controls.ItemsView;
 using WSolidColorBrush = Microsoft.UI.Xaml.Media.SolidColorBrush;
 using WThickness = Microsoft.UI.Xaml.Thickness;
@@ -44,6 +47,13 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 	bool _selectionUpdateQueued;
 	bool _platformSelectionUpdateQueued;
 	Action<int>? _containerPreparedHandler;
+	PointerEventHandler? _deselectPointerPressed;
+	PointerEventHandler? _deselectPointerCanceled;
+	TappedEventHandler? _deselectTapped;
+	DoubleTappedEventHandler? _deselectDoubleTapped;
+	ItemContainer? _deselectCandidate;
+	object? _deselectCandidateItem;
+	int _deselectCandidateIndex = -1;
 
 
 	internal override bool PreventGestureBubbling => VirtualView.SelectionMode is not SelectionMode.None;
@@ -182,7 +192,7 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 					{
 						Source = ItemsView,
 						Path = new UI.Xaml.PropertyPath("SelectionMode"),
-						Converter = new SelectionModeConverter(),
+						Converter = new SelectionModeConverter(ItemsView),
 						Mode = UI.Xaml.Data.BindingMode.TwoWay
 					});
 
@@ -191,6 +201,14 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 
 			if (PlatformView is MauiItemsView mauiItemsViewConnect)
 			{
+				_deselectPointerPressed = OnDeselectPointerPressed;
+				_deselectPointerCanceled = OnDeselectPointerCanceled;
+				_deselectTapped = OnDeselectTapped;
+				_deselectDoubleTapped = OnDeselectDoubleTapped;
+				mauiItemsViewConnect.AddHandler(UIElement.PointerPressedEvent, _deselectPointerPressed, true);
+				mauiItemsViewConnect.AddHandler(UIElement.PointerCanceledEvent, _deselectPointerCanceled, true);
+				mauiItemsViewConnect.AddHandler(UIElement.TappedEvent, _deselectTapped, true);
+				mauiItemsViewConnect.AddHandler(UIElement.DoubleTappedEvent, _deselectDoubleTapped, true);
 				mauiItemsViewConnect.ReattachAccessibilityHelper();
 			}
 		}
@@ -246,6 +264,20 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 		platformView.ClearValue(WItemsView.SelectionModeProperty);
 		if (platformView is MauiItemsView mauiItemsView)
 		{
+			if (_deselectPointerPressed is not null)
+				mauiItemsView.RemoveHandler(UIElement.PointerPressedEvent, _deselectPointerPressed);
+			if (_deselectPointerCanceled is not null)
+				mauiItemsView.RemoveHandler(UIElement.PointerCanceledEvent, _deselectPointerCanceled);
+			if (_deselectTapped is not null)
+				mauiItemsView.RemoveHandler(UIElement.TappedEvent, _deselectTapped);
+			if (_deselectDoubleTapped is not null)
+				mauiItemsView.RemoveHandler(UIElement.DoubleTappedEvent, _deselectDoubleTapped);
+			_deselectPointerPressed = null;
+			_deselectPointerCanceled = null;
+			_deselectTapped = null;
+			_deselectDoubleTapped = null;
+			ClearDeselectCandidate();
+
 			if (_containerPreparedHandler is not null)
 			{
 				mauiItemsView.ContainerPrepared -= _containerPreparedHandler;
@@ -265,6 +297,68 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 
 
 		base.DisconnectHandler(platformView);
+	}
+
+	void OnDeselectPointerPressed(object sender, PointerRoutedEventArgs args)
+	{
+		ClearDeselectCandidate();
+		if (args.Handled || ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true } ||
+			sender is not MauiItemsView platformView ||
+			platformView.ItemsRepeaterControl is not ItemsRepeater repeater)
+			return;
+
+		var container = GetItemContainer(args.OriginalSource as DependencyObject, platformView);
+		var index = container is null ? -1 : repeater.GetElementIndex(container);
+		if (index >= 0 && platformView.IsSelected(index))
+		{
+			_deselectCandidate = container;
+			_deselectCandidateItem = platformView.SelectedItem;
+			_deselectCandidateIndex = index;
+		}
+	}
+
+	void OnDeselectPointerCanceled(object sender, PointerRoutedEventArgs args) => ClearDeselectCandidate();
+
+	void OnDeselectTapped(object sender, TappedRoutedEventArgs args) =>
+		DeselectTappedItem(sender, args.OriginalSource as DependencyObject);
+
+	void OnDeselectDoubleTapped(object sender, DoubleTappedRoutedEventArgs args) =>
+		DeselectTappedItem(sender, args.OriginalSource as DependencyObject);
+
+	void DeselectTappedItem(object sender, DependencyObject? source)
+	{
+		var container = _deselectCandidate;
+		var selectedItem = _deselectCandidateItem;
+		var index = _deselectCandidateIndex;
+		ClearDeselectCandidate();
+
+		if (container is null ||
+			ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true, SelectedItem: not null } itemsView ||
+			sender is not MauiItemsView platformView ||
+			platformView.ItemsRepeaterControl is not ItemsRepeater repeater ||
+			!ReferenceEquals(selectedItem, platformView.SelectedItem) ||
+			!ReferenceEquals(container, GetItemContainer(source, platformView)) ||
+			repeater.GetElementIndex(container) != index || !platformView.IsSelected(index))
+			return;
+
+		itemsView.SelectedItem = null;
+	}
+
+	void ClearDeselectCandidate()
+	{
+		_deselectCandidate = null;
+		_deselectCandidateItem = null;
+		_deselectCandidateIndex = -1;
+	}
+
+	static ItemContainer? GetItemContainer(DependencyObject? source, MauiItemsView platformView)
+	{
+		for (var current = source; current is not null && !ReferenceEquals(current, platformView); current = VisualTreeHelper.GetParent(current))
+		{
+			if (current is ItemContainer container)
+				return container;
+		}
+		return null;
 	}
 
 	protected override void UpdateItemsSource()
@@ -592,13 +686,17 @@ public partial class CollectionViewHandler2 : ReorderableItemsViewHandler2<Reord
 /// </summary>
 partial class SelectionModeConverter : UI.Xaml.Data.IValueConverter
 {
+	readonly SelectableItemsView _itemsView;
+
+	public SelectionModeConverter(SelectableItemsView itemsView) => _itemsView = itemsView;
+
 	/// <inheritdoc />
 	public object Convert(object value, Type targetType, object parameter, string language)
 	{
 		var selectionMode = (SelectionMode)value;
 		return selectionMode switch
 		{
-			SelectionMode.Single => ItemsViewSelectionMode.Single,
+			SelectionMode.Single or SelectionMode.SingleDeselect => ItemsViewSelectionMode.Single,
 			SelectionMode.Multiple => ItemsViewSelectionMode.Multiple,
 			_ => ItemsViewSelectionMode.None,
 		};
@@ -611,6 +709,7 @@ partial class SelectionModeConverter : UI.Xaml.Data.IValueConverter
 		return winUISelectionMode switch
 		{
 			ItemsViewSelectionMode.None => SelectionMode.None,
+			ItemsViewSelectionMode.Single when _itemsView.SelectionMode == SelectionMode.SingleDeselect => SelectionMode.SingleDeselect,
 			ItemsViewSelectionMode.Single => SelectionMode.Single,
 			ItemsViewSelectionMode.Multiple => SelectionMode.Multiple,
 			_ => SelectionMode.None,

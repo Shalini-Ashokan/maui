@@ -140,6 +140,10 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 				case SelectionMode.Single:
 					ItemsView.SelectedItem = GetItemAtIndex(indexPath);
 					break;
+				case SelectionMode.SingleDeselect:
+					DeselectOtherItems(indexPath);
+					ItemsView.SelectedItem = GetItemAtIndex(indexPath);
+					break;
 				case SelectionMode.Multiple:
 					ItemsView.SelectedItems.Add(GetItemAtIndex(indexPath));
 					break;
@@ -155,6 +159,9 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 				case SelectionMode.None:
 					break;
 				case SelectionMode.Single:
+					break;
+				case SelectionMode.SingleDeselect:
+					ItemsView.SelectedItem = null;
 					break;
 				case SelectionMode.Multiple:
 					ItemsView.SelectedItems.Remove(GetItemAtIndex(indexPath));
@@ -176,10 +183,13 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 				case SelectionMode.None:
 					return;
 				case SelectionMode.Single:
+				case SelectionMode.SingleDeselect:
 					var selectedItem = ItemsView.SelectedItem;
 
 					if (selectedItem != null)
 					{
+						if (mode == SelectionMode.SingleDeselect)
+							DeselectOtherItems(GetIndexForItem(selectedItem));
 						SelectItem(selectedItem);
 					}
 					else
@@ -212,6 +222,11 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 					CollectionView.AllowsMultipleSelection = false;
 					ClearsSelectionOnViewWillAppear = false;
 					break;
+				case SelectionMode.SingleDeselect:
+					CollectionView.AllowsSelection = isEnabled;
+					CollectionView.AllowsMultipleSelection = isEnabled;
+					ClearsSelectionOnViewWillAppear = false;
+					break;
 				case SelectionMode.Multiple:
 					CollectionView.AllowsSelection = isEnabled;
 					CollectionView.AllowsMultipleSelection = isEnabled;
@@ -221,6 +236,15 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 
 			UpdatePlatformSelection();
 			CollectionView.UpdateAccessibilityTraits(ItemsView);
+		}
+
+		void DeselectOtherItems(NSIndexPath selectedIndex)
+		{
+			foreach (var index in CollectionView.GetIndexPathsForSelectedItems())
+			{
+				if (!index.Equals(selectedIndex))
+					CollectionView.DeselectItem(index, false);
+			}
 		}
 
 		void SynchronizePlatformSelectionWithSelectedItems()

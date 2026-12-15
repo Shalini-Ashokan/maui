@@ -20,6 +20,11 @@ namespace Microsoft.Maui.Controls
 		/// Multiple items can be selected simultaneously.
 		/// Users can select and deselect items independently.
 		/// </summary>
-		Multiple
+		Multiple,
+
+		/// <summary>
+		/// Only one item can be selected at a time. Selecting the selected item again clears the selection.
+		/// </summary>
+		SingleDeselect
 	}
 }

@@ -134,7 +134,7 @@ internal partial class ItemFactory(ItemsView view) : IElementFactory
 					itemsView is SelectableItemsView selectableItemsView)
 				{
 					bool isSelected = selectableItemsView.SelectionMode != SelectionMode.None &&
-						(selectableItemsView.SelectionMode == SelectionMode.Single
+						(selectableItemsView.SelectionMode is SelectionMode.Single or SelectionMode.SingleDeselect
 							? object.Equals(selectableItemsView.SelectedItem, templateContext.Item)
 							: selectableItemsView.SelectedItems.Contains(templateContext.Item));
 

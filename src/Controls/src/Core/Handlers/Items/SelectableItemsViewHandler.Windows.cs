@@ -5,7 +5,10 @@ using System.Linq;
 using System.Text;
 using Microsoft.Maui.Controls.Platform;
 using Microsoft.Maui.Handlers;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using WASDKListViewSelectionMode = Microsoft.UI.Xaml.Controls.ListViewSelectionMode;
 using WASDKSelectionChangedEventArgs = Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs;
 
@@ -15,6 +18,13 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 	{
 		bool _ignorePlatformSelectionChange;
 		bool _ignoreVirtualSelectionChange;
+		PointerEventHandler _deselectPointerPressed;
+		PointerEventHandler _deselectPointerCanceled;
+		TappedEventHandler _deselectTapped;
+		DoubleTappedEventHandler _deselectDoubleTapped;
+		ListViewBaseItem _deselectCandidate;
+		object _deselectCandidateItem;
+		int _deselectCandidateIndex = -1;
 
 		protected override void ConnectHandler(ListViewBase platformView)
 		{
@@ -34,11 +44,19 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 						{
 							Source = ItemsView,
 							Path = new Microsoft.UI.Xaml.PropertyPath("SelectionMode"),
-							Converter = new SelectionModeConvert(),
+							Converter = new SelectionModeConvert(ItemsView),
 							Mode = Microsoft.UI.Xaml.Data.BindingMode.TwoWay
 						});
 
 				newListViewBase.SelectionChanged += PlatformSelectionChanged;
+				_deselectPointerPressed = OnDeselectPointerPressed;
+				_deselectPointerCanceled = OnDeselectPointerCanceled;
+				_deselectTapped = OnDeselectTapped;
+				_deselectDoubleTapped = OnDeselectDoubleTapped;
+				newListViewBase.AddHandler(UIElement.PointerPressedEvent, _deselectPointerPressed, true);
+				newListViewBase.AddHandler(UIElement.PointerCanceledEvent, _deselectPointerCanceled, true);
+				newListViewBase.AddHandler(UIElement.TappedEvent, _deselectTapped, true);
+				newListViewBase.AddHandler(UIElement.DoubleTappedEvent, _deselectDoubleTapped, true);
 			}
 
 			UpdatePlatformSelection();
@@ -50,6 +68,19 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 
 			if (oldListViewBase != null)
 			{
+				if (_deselectPointerPressed != null)
+					oldListViewBase.RemoveHandler(UIElement.PointerPressedEvent, _deselectPointerPressed);
+				if (_deselectPointerCanceled != null)
+					oldListViewBase.RemoveHandler(UIElement.PointerCanceledEvent, _deselectPointerCanceled);
+				if (_deselectTapped != null)
+					oldListViewBase.RemoveHandler(UIElement.TappedEvent, _deselectTapped);
+				if (_deselectDoubleTapped != null)
+					oldListViewBase.RemoveHandler(UIElement.DoubleTappedEvent, _deselectDoubleTapped);
+				_deselectPointerPressed = null;
+				_deselectPointerCanceled = null;
+				_deselectTapped = null;
+				_deselectDoubleTapped = null;
+				ClearDeselectCandidate();
 				oldListViewBase.SelectionChanged -= PlatformSelectionChanged;
 				oldListViewBase.ClearValue(ListViewBase.SelectionModeProperty);
 			}
@@ -60,6 +91,66 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 			}
 
 			base.DisconnectHandler(platformView);
+		}
+
+		void OnDeselectPointerPressed(object sender, PointerRoutedEventArgs args)
+		{
+			ClearDeselectCandidate();
+			if (args.Handled || ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true } ||
+				sender is not ListViewBase platformView)
+				return;
+
+			var container = GetItemContainer(args.OriginalSource as DependencyObject, platformView);
+			var index = container == null ? -1 : platformView.IndexFromContainer(container);
+			if (index >= 0 && index == platformView.SelectedIndex)
+			{
+				_deselectCandidate = container;
+				_deselectCandidateItem = platformView.SelectedItem;
+				_deselectCandidateIndex = index;
+			}
+		}
+
+		void OnDeselectPointerCanceled(object sender, PointerRoutedEventArgs args) => ClearDeselectCandidate();
+
+		void OnDeselectTapped(object sender, TappedRoutedEventArgs args) =>
+			DeselectTappedItem(sender, args.OriginalSource as DependencyObject);
+
+		void OnDeselectDoubleTapped(object sender, DoubleTappedRoutedEventArgs args) =>
+			DeselectTappedItem(sender, args.OriginalSource as DependencyObject);
+
+		void DeselectTappedItem(object sender, DependencyObject source)
+		{
+			var container = _deselectCandidate;
+			var selectedItem = _deselectCandidateItem;
+			var index = _deselectCandidateIndex;
+			ClearDeselectCandidate();
+
+			if (container == null ||
+				ItemsView is not { SelectionMode: SelectionMode.SingleDeselect, IsEnabled: true, SelectedItem: not null } itemsView ||
+				sender is not ListViewBase platformView ||
+				!ReferenceEquals(selectedItem, platformView.SelectedItem) ||
+				!ReferenceEquals(container, GetItemContainer(source, platformView)) ||
+				platformView.IndexFromContainer(container) != index || platformView.SelectedIndex != index)
+				return;
+
+			itemsView.SelectedItem = null;
+		}
+
+		void ClearDeselectCandidate()
+		{
+			_deselectCandidate = null;
+			_deselectCandidateItem = null;
+			_deselectCandidateIndex = -1;
+		}
+
+		static ListViewBaseItem GetItemContainer(DependencyObject source, ListViewBase platformView)
+		{
+			for (var current = source; current != null && !ReferenceEquals(current, platformView); current = VisualTreeHelper.GetParent(current))
+			{
+				if (current is ListViewBaseItem container)
+					return container;
+			}
+			return null;
 		}
 
 		public static void MapSelectedItem(SelectableItemsViewHandler<TItemsView> handler, SelectableItemsView itemsView)
@@ -246,6 +337,10 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 
 		partial class SelectionModeConvert : Microsoft.UI.Xaml.Data.IValueConverter
 		{
+			readonly SelectableItemsView _itemsView;
+
+			public SelectionModeConvert(SelectableItemsView itemsView) => _itemsView = itemsView;
+
 			public object Convert(object value, Type targetType, object parameter, string language)
 			{
 				var formSelectionMode = (SelectionMode)value;
@@ -254,6 +349,7 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 					case SelectionMode.None:
 						return WASDKListViewSelectionMode.None;
 					case SelectionMode.Single:
+					case SelectionMode.SingleDeselect:
 						return WASDKListViewSelectionMode.Single;
 					case SelectionMode.Multiple:
 						return WASDKListViewSelectionMode.Multiple;
@@ -270,7 +366,8 @@ namespace Microsoft.Maui.Controls.Handlers.Items
 					case WASDKListViewSelectionMode.None:
 						return SelectionMode.None;
 					case WASDKListViewSelectionMode.Single:
-						return SelectionMode.Single;
+						return _itemsView.SelectionMode == SelectionMode.SingleDeselect
+							? SelectionMode.SingleDeselect : SelectionMode.Single;
 					case WASDKListViewSelectionMode.Multiple:
 						return SelectionMode.Multiple;
 					case WASDKListViewSelectionMode.Extended:

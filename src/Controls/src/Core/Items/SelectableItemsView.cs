@@ -56,11 +56,11 @@ namespace Microsoft.Maui.Controls
 		}
 
 		/// <summary>
-		/// Gets or sets the currently selected item when <see cref="SelectionMode"/> is <see cref="SelectionMode.Single"/>.
+		/// Gets or sets the currently selected item when <see cref="SelectionMode"/> is <see cref="SelectionMode.Single"/> or <see cref="SelectionMode.SingleDeselect"/>.
 		/// </summary>
 		/// <value>The selected data item, or <see langword="null"/> if no item is selected.</value>
 		/// <remarks>
-		/// This property is only meaningful when <see cref="SelectionMode"/> is <see cref="SelectionMode.Single"/>.
+		/// This property is only meaningful in single-selection modes.
 		/// For multiple selection, use the <see cref="SelectedItems"/> property instead.
 		/// The binding mode defaults to <see cref="BindingMode.TwoWay"/>.
 		/// </remarks>
@@ -114,6 +114,7 @@ namespace Microsoft.Maui.Controls
 		/// <value>A <see cref="SelectionMode"/> value. The default is <see cref="SelectionMode.None"/>.</value>
 		/// <remarks>
 		/// Set to <see cref="SelectionMode.Single"/> to allow selecting one item at a time,
+		/// <see cref="SelectionMode.SingleDeselect"/> to also allow deselecting that item,
 		/// <see cref="SelectionMode.Multiple"/> to allow selecting multiple items,
 		/// or <see cref="SelectionMode.None"/> to disable selection entirely.
 		/// </remarks>
@@ -234,6 +235,7 @@ namespace Microsoft.Maui.Controls
 				case SelectionMode.None:
 					break;
 				case SelectionMode.Single:
+				case SelectionMode.SingleDeselect:
 					if (selectableItemsView.SelectedItem != null)
 					{
 						previousSelection.Add(selectableItemsView.SelectedItem);
@@ -249,6 +251,7 @@ namespace Microsoft.Maui.Controls
 				case SelectionMode.None:
 					break;
 				case SelectionMode.Single:
+				case SelectionMode.SingleDeselect:
 					if (selectableItemsView.SelectedItem != null)
 					{
 						newSelection.Add(selectableItemsView.SelectedItem);

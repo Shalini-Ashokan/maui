@@ -175,6 +175,36 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
+		[Fact]
+		public void SwitchingBetweenSingleSelectionModesDoesNotRaiseSelectionChanged()
+		{
+			var item = new object();
+			var view = new CollectionView { SelectionMode = SelectionMode.Single, SelectedItem = item };
+			var changes = 0;
+			view.SelectionChanged += (_, _) => changes++;
+
+			view.SelectionMode = SelectionMode.SingleDeselect;
+			view.SelectionMode = SelectionMode.Single;
+
+			Assert.Same(item, view.SelectedItem);
+			Assert.Equal(0, changes);
+		}
+
+		[Fact]
+		public void SwitchingFromSingleDeselectToNoneReportsPreviousItem()
+		{
+			var item = new object();
+			var view = new CollectionView { SelectionMode = SelectionMode.SingleDeselect, SelectedItem = item };
+			SelectionChangedEventArgs? change = null;
+			view.SelectionChanged += (_, args) => change = args;
+
+			view.SelectionMode = SelectionMode.None;
+
+			Assert.NotNull(change);
+			Assert.Same(item, Assert.Single(change.PreviousSelection));
+			Assert.Empty(change.CurrentSelection);
+		}
+
 		class CollectionViewOverridingOnScrolled : CollectionView
 		{
 			protected override void OnScrolled(ItemsViewScrolledEventArgs e) => base.OnScrolled(e);
