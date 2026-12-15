@@ -148,6 +148,13 @@ namespace Microsoft.Maui.Platform
 			int additionalPadding = (int)platformButton.Layer.BorderWidth;
 			padding = new Thickness(padding.Left + additionalPadding, padding.Top + additionalPadding, padding.Right + additionalPadding, padding.Bottom + additionalPadding);
 
+			if (platformButton.Configuration is { } configuration)
+			{
+				if (UpdateConfiguredContentInsets(platformButton, configuration, padding))
+					platformButton.Configuration = configuration;
+				return;
+			}
+
 			// top and bottom insets reset to a "default" if they are exactly 0
 			// however, internally they are floor-ed, so there is no actual fractions
 			var top = padding.Top;
@@ -167,6 +174,20 @@ namespace Microsoft.Maui.Platform
 				(float)padding.Right);
 #pragma warning restore CA1422 // Validate platform compatibility
 #pragma warning restore CA1416
+		}
+
+		internal static bool UpdateConfiguredContentInsets(UIButton platformButton, UIButtonConfiguration configuration, Thickness padding)
+		{
+			bool rtl = platformButton.EffectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirection.RightToLeft;
+			var insets = new NSDirectionalEdgeInsets(
+				(nfloat)padding.Top, (nfloat)(rtl ? padding.Right : padding.Left),
+				(nfloat)padding.Bottom, (nfloat)(rtl ? padding.Left : padding.Right));
+
+			if (configuration.ContentInsets.Equals(insets))
+				return false;
+
+			configuration.ContentInsets = insets;
+			return true;
 		}
 
 		internal static void UpdateContentEdgeInsets(this UIButton platformButton, IButton button, Thickness? defaultPadding = null) =>

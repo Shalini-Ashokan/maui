@@ -38,6 +38,11 @@ namespace Microsoft.Maui.Controls
 		/// <returns>Returns a <see cref="Size"/> representing the width and height of the ImageButton.</returns>
 		Size ICrossPlatformLayout.CrossPlatformArrange(Rect bounds)
 		{
+			// Handler customizations can set Configuration after the initial padding mapper runs.
+			if (IsSetExplicitly(PaddingProperty) && Handler?.PlatformView is UIButton platformButton &&
+				platformButton.Configuration is not null)
+				Microsoft.Maui.Platform.ButtonExtensions.UpdatePadding(platformButton, Padding);
+
 			return bounds.Size;
 		}
 	}

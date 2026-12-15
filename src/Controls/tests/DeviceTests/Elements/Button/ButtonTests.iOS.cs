@@ -60,6 +60,59 @@ namespace Microsoft.Maui.DeviceTests
 			Assert.True(fired, "Button.Clicked did not fire!");
 		}
 
+		[Theory]
+		[InlineData(FlowDirection.LeftToRight, 12, 24)]
+		[InlineData(FlowDirection.RightToLeft, 24, 12)]
+		public async Task ConfiguredButtonHonorsContentLayoutAndPadding(FlowDirection direction, int leading, int trailing)
+		{
+			var button = new Button
+			{
+				Text = "Save",
+				ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Top, 10),
+				Padding = new Thickness(12, 8, 24, 16),
+				FlowDirection = direction
+			};
+			var handler = await CreateHandlerAsync<ButtonHandler>(button);
+
+			await InvokeOnMainThreadAsync(() =>
+			{
+				var platformButton = GetPlatformButton(handler);
+				platformButton.Configuration = UIButtonConfiguration.PlainButtonConfiguration;
+				platformButton.SetImage(UIImage.GetSystemImage("star.fill"), UIControlState.Normal);
+
+				((ICrossPlatformLayout)button).CrossPlatformArrange(new Rect(0, 0, 200, 100));
+
+				var configuration = platformButton.Configuration!;
+				Assert.Equal(NSDirectionalRectEdge.Top, configuration.ImagePlacement);
+				Assert.Equal(10, (double)configuration.ImagePadding);
+				Assert.Equal(8, (double)configuration.ContentInsets.Top);
+				Assert.Equal(leading, (double)configuration.ContentInsets.Leading);
+				Assert.Equal(16, (double)configuration.ContentInsets.Bottom);
+				Assert.Equal(trailing, (double)configuration.ContentInsets.Trailing);
+			});
+		}
+
+		[Fact]
+		public async Task ImageButtonHonorsPaddingWhenConfigurationIsSetAfterMapping()
+		{
+			var button = new ImageButton { Padding = new Thickness(12, 8, 24, 16) };
+			var handler = await CreateHandlerAsync<ImageButtonHandler>(button);
+
+			await InvokeOnMainThreadAsync(() =>
+			{
+				var platformButton = handler.PlatformView;
+				platformButton.Configuration = UIButtonConfiguration.PlainButtonConfiguration;
+
+				((ICrossPlatformLayout)button).CrossPlatformArrange(new Rect(0, 0, 100, 100));
+
+				var insets = platformButton.Configuration!.ContentInsets;
+				Assert.Equal(8, (double)insets.Top);
+				Assert.Equal(12, (double)insets.Leading);
+				Assert.Equal(16, (double)insets.Bottom);
+				Assert.Equal(24, (double)insets.Trailing);
+			});
+		}
+
 		[Theory("Button with image lays out correctly")]
 		[InlineData(true)]
 		[InlineData(false)]

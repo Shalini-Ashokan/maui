@@ -80,7 +80,8 @@ namespace Microsoft.Maui.Controls
 				contentEdgeInsets.Top += (nfloat)padding.Top;
 				contentEdgeInsets.Bottom += (nfloat)padding.Bottom;
 			}
-			platformButton.UpdateContentEdgeInsets(button, contentEdgeInsets);
+			if (platformButton.Configuration is null)
+				platformButton.UpdateContentEdgeInsets(button, contentEdgeInsets);
 
 			if (image is not null)
 			{
@@ -186,6 +187,37 @@ namespace Microsoft.Maui.Controls
 			var layout = button.ContentLayout;
 			var spacing = (nfloat)layout.Spacing;
 			var borderWidth = button.BorderWidth < 0 ? 0 : button.BorderWidth;
+
+			if (platformButton.Configuration is { } configuration)
+			{
+				var padding = button.Padding.IsNaN ? ButtonHandler.DefaultPadding : button.Padding;
+				bool changed = (button.IsSetExplicitly(PaddingProperty) || borderWidth > 0) &&
+					Microsoft.Maui.Platform.ButtonExtensions.UpdateConfiguredContentInsets(
+						platformButton, configuration, padding + borderWidth);
+
+				if (button.IsSetExplicitly(ContentLayoutProperty) &&
+					platformButton.CurrentImage is not null && !string.IsNullOrEmpty(platformButton.CurrentTitle))
+				{
+					var placement = layout.Position switch
+					{
+						ButtonContentLayout.ImagePosition.Left => NSDirectionalRectEdge.Leading,
+						ButtonContentLayout.ImagePosition.Right => NSDirectionalRectEdge.Trailing,
+						ButtonContentLayout.ImagePosition.Top => NSDirectionalRectEdge.Top,
+						_ => NSDirectionalRectEdge.Bottom
+					};
+
+					if (configuration.ImagePlacement != placement || configuration.ImagePadding != spacing)
+					{
+						configuration.ImagePlacement = placement;
+						configuration.ImagePadding = spacing;
+						changed = true;
+					}
+				}
+
+				if (changed)
+					platformButton.Configuration = configuration;
+				return;
+			}
 
 			var imageInsets = new UIEdgeInsets();
 			var titleInsets = new UIEdgeInsets();
