@@ -15,6 +15,10 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 	{
 		bool _updateSelectionWhenAttached;
 
+#if MACCATALYST
+		static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SelectableItemsViewController2<TItemsView>, PendingDeselection> s_pendingDeselections = new();
+#endif
+
 		public SelectableItemsViewController2(TItemsView selectableItemsView, UICollectionViewLayout layout)
 			: base(selectableItemsView, layout)
 		{
@@ -32,6 +36,24 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 			{
 				return;
 			}
+#if MACCATALYST
+			// Catalyst can report a select for the same item immediately after its deselect.
+			s_pendingDeselections.TryGetValue(this, out var pending);
+			bool duplicateSelection = pending?.Item != null
+				&& ItemsView.SelectionMode == SelectionMode.SingleDeselect
+				&& ReferenceEquals(pending.ItemsSource, ItemsView.ItemsSource)
+				&& indexPath.Section == pending.Section
+				&& indexPath.Item == pending.ItemIndex
+				&& Equals(pending.Item, GetItemAtIndex(indexPath));
+			var deselectedItem = pending?.Item;
+			pending?.Clear();
+			if (duplicateSelection)
+			{
+				if (!Equals(ItemsView.SelectedItem, deselectedItem))
+					collectionView.DeselectItem(indexPath, false);
+				return;
+			}
+#endif
 			FormsSelectItem(indexPath);
 		}
 
@@ -42,8 +64,59 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 			{
 				return;
 			}
+#if MACCATALYST
+			s_pendingDeselections.TryGetValue(this, out var pending);
+			pending?.Clear();
+			if (ItemsView.SelectionMode == SelectionMode.SingleDeselect
+				&& ItemsView.SelectedItem is object selectedItem
+				&& Equals(selectedItem, GetItemAtIndex(indexPath)))
+			{
+				pending ??= s_pendingDeselections.GetValue(this, static _ => new PendingDeselection());
+				pending.Set(indexPath, selectedItem, ItemsView.ItemsSource);
+			}
+#endif
 			FormsDeselectItem(indexPath);
 		}
+
+#if MACCATALYST
+		sealed class PendingDeselection
+		{
+			readonly Action _clearOnNextTurn;
+			bool _cleanupScheduled;
+
+			public nint Section;
+			public nint ItemIndex;
+			public object Item;
+			public object ItemsSource;
+
+			public PendingDeselection() => _clearOnNextTurn = ClearOnNextTurn;
+
+			public void Set(NSIndexPath indexPath, object item, object itemsSource)
+			{
+				Section = indexPath.Section;
+				ItemIndex = indexPath.Item;
+				Item = item;
+				ItemsSource = itemsSource;
+				if (!_cleanupScheduled)
+				{
+					_cleanupScheduled = true;
+					CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(_clearOnNextTurn);
+				}
+			}
+
+			public void Clear()
+			{
+				Item = null;
+				ItemsSource = null;
+			}
+
+			void ClearOnNextTurn()
+			{
+				Clear();
+				_cleanupScheduled = false;
+			}
+		}
+#endif
 
 		// Called by Forms to mark an item selected 
 		internal void SelectItem(object selectedItem)
@@ -207,6 +280,10 @@ namespace Microsoft.Maui.Controls.Handlers.Items2
 
 		internal void UpdateSelectionMode()
 		{
+#if MACCATALYST
+			if (s_pendingDeselections.TryGetValue(this, out var pending))
+				pending.Clear();
+#endif
 			var mode = ItemsView.SelectionMode;
 			var isEnabled = ItemsView.IsEnabled;
 
