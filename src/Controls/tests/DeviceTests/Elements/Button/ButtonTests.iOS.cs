@@ -77,10 +77,17 @@ namespace Microsoft.Maui.DeviceTests
 			await InvokeOnMainThreadAsync(() =>
 			{
 				var platformButton = GetPlatformButton(handler);
-				platformButton.Configuration = UIButtonConfiguration.PlainButtonConfiguration;
+				var initialConfiguration = UIButtonConfiguration.PlainButtonConfiguration;
+				initialConfiguration.ImagePlacement = NSDirectionalRectEdge.Bottom;
+				initialConfiguration.ImagePadding = 3;
+				var initialInsets = new NSDirectionalEdgeInsets(4, 5, 6, 7);
+				initialConfiguration.ContentInsets = initialInsets;
+				platformButton.Configuration = initialConfiguration;
 				platformButton.SetImage(UIImage.GetSystemImage("star.fill"), UIControlState.Normal);
 
-				((ICrossPlatformLayout)button).CrossPlatformArrange(new Rect(0, 0, 200, 100));
+				var layout = (ICrossPlatformLayout)button;
+				var bounds = new Rect(0, 0, 200, 100);
+				layout.CrossPlatformArrange(bounds);
 
 				var configuration = platformButton.Configuration!;
 				Assert.Equal(NSDirectionalRectEdge.Top, configuration.ImagePlacement);
@@ -89,6 +96,15 @@ namespace Microsoft.Maui.DeviceTests
 				Assert.Equal(leading, (double)configuration.ContentInsets.Leading);
 				Assert.Equal(16, (double)configuration.ContentInsets.Bottom);
 				Assert.Equal(trailing, (double)configuration.ContentInsets.Trailing);
+
+				button.ClearValue(Button.ContentLayoutProperty);
+				button.ClearValue(Button.PaddingProperty);
+				layout.CrossPlatformArrange(bounds);
+
+				configuration = platformButton.Configuration!;
+				Assert.Equal(NSDirectionalRectEdge.Bottom, configuration.ImagePlacement);
+				Assert.Equal(3, (double)configuration.ImagePadding);
+				Assert.Equal(initialInsets, configuration.ContentInsets);
 			});
 		}
 
@@ -110,6 +126,36 @@ namespace Microsoft.Maui.DeviceTests
 				Assert.Equal(12, (double)insets.Leading);
 				Assert.Equal(16, (double)insets.Bottom);
 				Assert.Equal(24, (double)insets.Trailing);
+
+				button.ClearValue(ImageButton.PaddingProperty);
+				((ICrossPlatformLayout)button).CrossPlatformArrange(new Rect(0, 0, 100, 100));
+				Assert.Equal(default(NSDirectionalEdgeInsets), platformButton.Configuration!.ContentInsets);
+			});
+		}
+
+		[Fact]
+		public async Task StockImageButtonImageFillsPaddedBounds()
+		{
+			var button = new ImageButton { Background = new SolidColorBrush(Colors.Blue), Padding = new Thickness(8) };
+			var handler = await CreateHandlerAsync<ImageButtonHandler>(button);
+
+			await InvokeOnMainThreadAsync(async () =>
+			{
+				button.Source = ImageSource.FromFile("red.png");
+				await AssertEventually(() => handler.PlatformView.CurrentImage is not null);
+				button.Measure(120, 120);
+				button.Arrange(new Rect(0, 0, 120, 120));
+				var container = handler.ContainerView;
+				Assert.NotNull(container);
+				container.LayoutIfNeeded();
+				handler.PlatformView.LayoutIfNeeded();
+
+				using var bitmap = await handler.PlatformView.ToBitmap(MauiContext);
+				bitmap.AssertColorAtPoint(UIColor.Blue, 4, 60);
+				bitmap.AssertColorAtPoint(UIColor.Red, 9, 9);
+				bitmap.AssertColorAtPoint(UIColor.Red, 110, 9);
+				bitmap.AssertColorAtPoint(UIColor.Red, 9, 110);
+				bitmap.AssertColorAtPoint(UIColor.Red, 110, 110);
 			});
 		}
 

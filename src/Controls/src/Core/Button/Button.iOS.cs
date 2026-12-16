@@ -19,6 +19,8 @@ namespace Microsoft.Maui.Controls
 		// and to ensure if a new image is loaded, we use that image's size for resizing.
 		CGImage _originalCGImage = null;
 		CGSize _originalImageSize = CGSize.Empty;
+		NSDirectionalEdgeInsets? _originalConfiguredInsets;
+		(NSDirectionalRectEdge Placement, nfloat Spacing)? _originalConfiguredImageLayout;
 
 		/// <summary>
 		/// Measure the desired size of the button based on the image and title size taking into account
@@ -176,7 +178,7 @@ namespace Microsoft.Maui.Controls
 		/// <param name="platformButton"></param>
 		/// <param name="button"></param>
 		/// <param name="size"></param>
-		/// <remarks>TitleEdgeInsets and ImageEdgeInsets are deprecated in iOS 15. The layout process will change with UIButton.Configuration API in the future.</remarks>
+		/// <remarks>Uses UIButton.Configuration for already-configured buttons and legacy insets otherwise.</remarks>
 		void LayoutButton(UIButton platformButton, Button button, Rect size)
 		{
 			if (platformButton is null)
@@ -190,14 +192,30 @@ namespace Microsoft.Maui.Controls
 
 			if (platformButton.Configuration is { } configuration)
 			{
-				var padding = button.Padding.IsNaN ? ButtonHandler.DefaultPadding : button.Padding;
-				bool changed = (button.IsSetExplicitly(PaddingProperty) || borderWidth > 0) &&
-					Microsoft.Maui.Platform.ButtonExtensions.UpdateConfiguredContentInsets(
+				bool changed = false;
+				if (button.IsSetExplicitly(PaddingProperty) || borderWidth > 0)
+				{
+					_originalConfiguredInsets ??= configuration.ContentInsets;
+					var padding = button.Padding.IsNaN ? ButtonHandler.DefaultPadding : button.Padding;
+					changed = Microsoft.Maui.Platform.ButtonExtensions.UpdateConfiguredContentInsets(
 						platformButton, configuration, padding + borderWidth);
+				}
+				else if (_originalConfiguredInsets is { } insets)
+				{
+					if (!configuration.ContentInsets.Equals(insets))
+					{
+						configuration.ContentInsets = insets;
+						changed = true;
+					}
 
+					_originalConfiguredInsets = null;
+				}
+
+				(NSDirectionalRectEdge Placement, nfloat Spacing)? imageLayout = null;
 				if (button.IsSetExplicitly(ContentLayoutProperty) &&
 					platformButton.CurrentImage is not null && !string.IsNullOrEmpty(platformButton.CurrentTitle))
 				{
+					_originalConfiguredImageLayout ??= (configuration.ImagePlacement, configuration.ImagePadding);
 					var placement = layout.Position switch
 					{
 						ButtonContentLayout.ImagePosition.Left => NSDirectionalRectEdge.Leading,
@@ -205,19 +223,29 @@ namespace Microsoft.Maui.Controls
 						ButtonContentLayout.ImagePosition.Top => NSDirectionalRectEdge.Top,
 						_ => NSDirectionalRectEdge.Bottom
 					};
+					imageLayout = (placement, spacing);
+				}
+				else
+				{
+					imageLayout = _originalConfiguredImageLayout;
+					_originalConfiguredImageLayout = null;
+				}
 
-					if (configuration.ImagePlacement != placement || configuration.ImagePadding != spacing)
-					{
-						configuration.ImagePlacement = placement;
-						configuration.ImagePadding = spacing;
-						changed = true;
-					}
+				if (imageLayout is { } requested &&
+					(configuration.ImagePlacement != requested.Placement || configuration.ImagePadding != requested.Spacing))
+				{
+					configuration.ImagePlacement = requested.Placement;
+					configuration.ImagePadding = requested.Spacing;
+					changed = true;
 				}
 
 				if (changed)
 					platformButton.Configuration = configuration;
 				return;
 			}
+
+			_originalConfiguredInsets = null;
+			_originalConfiguredImageLayout = null;
 
 			var imageInsets = new UIEdgeInsets();
 			var titleInsets = new UIEdgeInsets();
@@ -495,6 +523,8 @@ namespace Microsoft.Maui.Controls
 			base.OnHandlerChangingCore(args);
 			_originalImageSize = CGSize.Empty;
 			_originalCGImage = null;
+			_originalConfiguredInsets = null;
+			_originalConfiguredImageLayout = null;
 		}
 	}
 }
