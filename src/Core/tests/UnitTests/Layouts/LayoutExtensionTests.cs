@@ -170,6 +170,39 @@ namespace Microsoft.Maui.UnitTests.Layouts
 			Assert.Equal(90, desiredSize.Height);
 		}
 
+		[Theory]
+		[InlineData(90)]
+		[InlineData(270)]
+		[InlineData(-450)]
+		public void CenteredViewUsesVerticalSpaceAtQuarterTurns(double rotation)
+		{
+			var handler = Substitute.For<IViewHandler>();
+			handler.GetDesiredSize(Arg.Any<double>(), Arg.Any<double>()).Returns(call =>
+				new Size(Math.Min(100, call.ArgAt<double>(0)), Math.Min(16, call.ArgAt<double>(1))));
+
+			var element = new Controls.View
+			{
+				Handler = handler,
+				Margin = new Thickness(2, 5, 4, 7),
+				HorizontalOptions = Controls.LayoutOptions.Center,
+				VerticalOptions = Controls.LayoutOptions.Center
+			};
+
+			IView view = element;
+			var bounds = new Rect(10, 20, 30, 150);
+			Assert.Equal(new Size(30, 28), view.Measure(bounds.Width, bounds.Height));
+			view.Arrange(bounds);
+			Assert.Equal(new Rect(12, 86, 24, 16), view.Frame);
+
+			handler.ClearReceivedCalls();
+			element.Rotation = rotation;
+			handler.Received().Invoke(nameof(IView.InvalidateMeasure), Arg.Any<object>());
+
+			Assert.Equal(new Size(22, 112), view.Measure(bounds.Width, bounds.Height));
+			view.Arrange(bounds);
+			Assert.Equal(new Rect(-26, 86, 100, 16), view.Frame);
+		}
+
 		public static IEnumerable<object[]> AlignmentTestData()
 		{
 			var margin = Thickness.Zero;

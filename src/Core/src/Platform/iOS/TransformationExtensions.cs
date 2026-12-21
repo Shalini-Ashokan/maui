@@ -76,28 +76,32 @@ namespace Microsoft.Maui.Platform
 			// TODO: Use the thread var when porting the Device class.
 			if (Foundation.NSThread.IsMain)
 			{
-				if (layer != null)
-				{
-					layer.AnchorPoint = new PointF(anchorX, anchorY);
-					layer.Transform = transform;
-				}
+				ApplyTransformation(platformView, layer, anchorX, anchorY, transform);
 			}
 			else
 			{
-				DispatchTransformationUpdate(layer, anchorX, anchorY, transform);
+				DispatchTransformationUpdate(platformView, layer, anchorX, anchorY, transform);
 			}
 		}
 
-		static void DispatchTransformationUpdate(CALayer? layer, float anchorX, float anchorY, CATransform3D transform)
+		static void DispatchTransformationUpdate(UIView platformView, CALayer? layer, float anchorX, float anchorY, CATransform3D transform)
 		{
-			CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() =>
+			CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() => ApplyTransformation(platformView, layer, anchorX, anchorY, transform));
+		}
+
+		static void ApplyTransformation(UIView platformView, CALayer? layer, float anchorX, float anchorY, CATransform3D transform)
+		{
+			if (layer is not null)
 			{
-				if (layer != null)
+				var anchor = new CGPoint(anchorX, anchorY);
+				var geometryChanged = layer.AnchorPoint != anchor || !layer.Transform.Equals(transform);
+				layer.AnchorPoint = anchor;
+				layer.Transform = transform;
+				if (geometryChanged && platformView.Superview is ContentView parent)
 				{
-					layer.AnchorPoint = new PointF(anchorX, anchorY);
-					layer.Transform = transform;
+					parent.InvalidateContentClip(platformView);
 				}
-			});
+			}
 		}
 	}
 }

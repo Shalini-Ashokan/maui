@@ -23,8 +23,18 @@ namespace Microsoft.Maui.Layouts
 			widthConstraint -= margin.HorizontalThickness;
 			heightConstraint -= margin.VerticalThickness;
 
+			var swapsAxes = SwapsLayoutAxes(view.Rotation);
+			if (swapsAxes)
+			{
+				(widthConstraint, heightConstraint) = (heightConstraint, widthConstraint);
+			}
+
 			// Ask the handler to do the actual measuring
 			var measureWithoutMargins = view.Handler.GetDesiredSize(widthConstraint, heightConstraint);
+			if (swapsAxes)
+			{
+				measureWithoutMargins = new Size(measureWithoutMargins.Height, measureWithoutMargins.Width);
+			}
 
 			// Account for the margins when reporting the desired size value
 			return new Size(measureWithoutMargins.Width + margin.HorizontalThickness,
@@ -34,6 +44,11 @@ namespace Microsoft.Maui.Layouts
 		public static Rect ComputeFrame(this IView view, Rect bounds)
 		{
 			Thickness margin = view.Margin;
+			var swapsAxes = SwapsLayoutAxes(view.Rotation);
+			var width = swapsAxes ? view.Height : view.Width;
+			var height = swapsAxes ? view.Width : view.Height;
+			var maximumWidth = swapsAxes ? view.MaximumHeight : view.MaximumWidth;
+			var maximumHeight = swapsAxes ? view.MaximumWidth : view.MaximumHeight;
 
 			// We need to determine the width the element wants to consume; normally that's the element's DesiredSize.Width
 			var consumedWidth = view.DesiredSize.Width;
@@ -41,9 +56,9 @@ namespace Microsoft.Maui.Layouts
 			// But if the element is set to fill horizontally and it doesn't have an explicitly set width,
 			// then we want the minimum between its MaximumWidth and the bounds' width
 			// MaximumWidth is always positive infinity if not defined by the user
-			if (view.HorizontalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Width))
+			if (view.HorizontalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(width))
 			{
-				consumedWidth = Math.Min(bounds.Width, view.MaximumWidth);
+				consumedWidth = Math.Min(bounds.Width, maximumWidth);
 			}
 
 			// And the actual frame width needs to subtract the margins
@@ -55,33 +70,42 @@ namespace Microsoft.Maui.Layouts
 			// But, if the element is set to fill vertically and it doesn't have an explicitly set height,
 			// then we want the minimum between its MaximumHeight  and the bounds' height
 			// MaximumHeight is always positive infinity if not defined by the user
-			if (view.VerticalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Height))
+			if (view.VerticalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(height))
 			{
-				consumedHeight = Math.Min(bounds.Height, view.MaximumHeight);
+				consumedHeight = Math.Min(bounds.Height, maximumHeight);
 			}
 
 			// And the actual frame height needs to subtract the margins
 			var frameHeight = Math.Max(0, consumedHeight - margin.VerticalThickness);
 
-			var frameX = AlignHorizontal(view, bounds, margin);
-			var frameY = AlignVertical(view, bounds, margin);
+			var frameX = AlignHorizontal(view, bounds, margin, width, maximumWidth);
+			var frameY = AlignVertical(view, bounds, margin, height, maximumHeight);
+
+			if (swapsAxes)
+			{
+				// Align the rotated footprint, then give the handler an unrotated frame with the same center.
+				var offset = (frameWidth - frameHeight) / 2;
+				return new Rect(frameX + offset, frameY - offset, frameHeight, frameWidth);
+			}
 
 			return new Rect(frameX, frameY, frameWidth, frameHeight);
 		}
 
-		static double AlignHorizontal(IView view, Rect bounds, Thickness margin)
+		internal static bool SwapsLayoutAxes(double rotation) => rotation % 180 is 90 or -90;
+
+		static double AlignHorizontal(IView view, Rect bounds, Thickness margin, double width, double maximumWidth)
 		{
 			var alignment = view.HorizontalLayoutAlignment;
 			var desiredWidth = view.DesiredSize.Width;
 
-			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(view.Width) || !double.IsInfinity(view.MaximumWidth)))
+			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(width) || !double.IsInfinity(maximumWidth)))
 			{
 				// If the view has an explicit width (or non-infinite MaxWidth) set and the layout alignment is Fill,
 				// we just treat the view as centered within the space it "fills"
 				alignment = LayoutAlignment.Center;
 
 				// If the width is not set, we use the minimum between the MaxWidth or the bound's width
-				desiredWidth = IsExplicitSet(view.Width) ? desiredWidth : Math.Min(bounds.Width, view.MaximumWidth);
+				desiredWidth = IsExplicitSet(width) ? desiredWidth : Math.Min(bounds.Width, maximumWidth);
 			}
 
 			var clampMarginOverflow = view.Parent is not IFlexLayout;
@@ -116,19 +140,19 @@ namespace Microsoft.Maui.Layouts
 			return frameX;
 		}
 
-		static double AlignVertical(IView view, Rect bounds, Thickness margin)
+		static double AlignVertical(IView view, Rect bounds, Thickness margin, double height, double maximumHeight)
 		{
 			var alignment = view.VerticalLayoutAlignment;
 			var desiredHeight = view.DesiredSize.Height;
 
-			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(view.Height) || !double.IsInfinity(view.MaximumHeight)))
+			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(height) || !double.IsInfinity(maximumHeight)))
 			{
 				// If the view has an explicit height (or non-infinite MaxHeight) set and the layout alignment is Fill,
 				// we just treat the view as centered within the space it "fills"
 				alignment = LayoutAlignment.Center;
 
 				// If the height is not set, we use the minimum between the MaxHeight or the bound's height
-				desiredHeight = IsExplicitSet(view.Height) ? desiredHeight : Math.Min(bounds.Height, view.MaximumHeight);
+				desiredHeight = IsExplicitSet(height) ? desiredHeight : Math.Min(bounds.Height, maximumHeight);
 			}
 
 			double frameY = bounds.Y + margin.Top;

@@ -100,7 +100,7 @@ namespace Microsoft.Maui.Platform
 		{
 			var content = PlatformContent;
 
-			if (Clip is null || Bounds == CGRect.Empty || content == null || content.Frame == CGRect.Empty)
+			if (Clip is null || Bounds == CGRect.Empty || content == null || content.Bounds == CGRect.Empty)
 			{
 				RemoveContentMask();
 				return;
@@ -121,26 +121,40 @@ namespace Microsoft.Maui.Platform
 			var clipBounds = new RectF(0, 0, clipWidth, clipHeight);
 			_contentMask.Path = GetClipPath(clipBounds, strokeThickness);
 
-			// Since the mask is on the content's CALayer, it's anchored to the content. But we need it to be
-			// relative to _this_ container. So we need to compute an adjusted position for it.
-
-			var contentFrame = content.Frame;
-			var contentOffsetX = contentFrame.X;
-			var contentOffsetY = contentFrame.Y;
-
-			var clipBoundsCenter = clipBounds.Center;
-			var clipCenterX = clipBoundsCenter.X + (strokeThickness);
-			var clipCenterY = clipBoundsCenter.Y + (strokeThickness);
-
-			CGPoint adjustedMaskPosition = new(clipCenterX - contentOffsetX, clipCenterY - contentOffsetY);
+			// The mask lives on the child layer, but its shape must stay in the border's coordinate space.
+			var contentLayer = content.Layer;
+			var clipCenter = new CGPoint(bounds.GetMidX(), bounds.GetMidY());
+			var maskTransform = CGAffineTransform.MakeIdentity();
+			CGPoint? maskPosition = null;
+			if (contentLayer.Transform.IsAffine)
+			{
+				var transform = contentLayer.AffineTransform;
+				if (transform.A * transform.D != transform.B * transform.C)
+				{
+					transform.Tx = 0;
+					transform.Ty = 0;
+					maskTransform = transform.Invert();
+					maskPosition = contentLayer.ConvertPointFromLayer(clipCenter, Layer);
+				}
+			}
 
 			_contentMask.Bounds = clipBounds;
-			_contentMask.Position = adjustedMaskPosition;
+			// A perspective or singular transform has no affine inverse for this mask.
+			_contentMask.Position = maskPosition ?? new CGPoint(clipCenter.X - content.Frame.X, clipCenter.Y - content.Frame.Y);
+			_contentMask.AffineTransform = maskTransform;
 
 			// Set the mask on the content, if it isn't already
-			if (content.Layer.Mask != _contentMask)
+			if (contentLayer.Mask != _contentMask)
 			{
-				content.Layer.Mask = _contentMask;
+				contentLayer.Mask = _contentMask;
+			}
+		}
+
+		internal void InvalidateContentClip(UIView content)
+		{
+			if (Clip is not null && content.Tag == ContentTag)
+			{
+				SetNeedsLayout();
 			}
 		}
 

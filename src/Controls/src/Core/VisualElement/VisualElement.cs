@@ -78,7 +78,8 @@ namespace Microsoft.Maui.Controls
 		public static readonly BindableProperty HeightProperty = HeightPropertyKey.BindableProperty;
 
 		/// <summary>Bindable property for <see cref="Rotation"/>.</summary>
-		public static readonly BindableProperty RotationProperty = BindableProperty.Create(nameof(Rotation), typeof(double), typeof(VisualElement), default(double));
+		public static readonly BindableProperty RotationProperty = BindableProperty.Create(nameof(Rotation), typeof(double), typeof(VisualElement), default(double),
+			propertyChanged: OnRotationChanged);
 
 		/// <summary>Bindable property for <see cref="RotationX"/>.</summary>
 		public static readonly BindableProperty RotationXProperty = BindableProperty.Create(nameof(RotationX), typeof(double), typeof(VisualElement), default(double));
@@ -845,11 +846,22 @@ namespace Microsoft.Maui.Controls
 		/// <summary>
 		/// Gets or sets the rotation (in degrees) about the Z-axis (affine rotation) when the element is rendered. This is a bindable property.
 		/// </summary>
-		/// <remarks>Rotation is applied relative to <see cref="AnchorX" /> and <see cref="AnchorY" />.</remarks>
+		/// <remarks>
+		/// Rotation is applied relative to <see cref="AnchorX" /> and <see cref="AnchorY" />.
+		/// At odd multiples of 90 degrees, standard layout measures and aligns the element with its axes exchanged.
+		/// </remarks>
 		public double Rotation
 		{
 			get { return (double)GetValue(RotationProperty); }
 			set { SetValue(RotationProperty, value); }
+		}
+
+		static void OnRotationChanged(BindableObject bindable, object oldValue, object newValue)
+		{
+			if (Layouts.LayoutExtensions.SwapsLayoutAxes((double)oldValue) != Layouts.LayoutExtensions.SwapsLayoutAxes((double)newValue))
+			{
+				((VisualElement)bindable).InvalidateMeasureInternal(InvalidationTrigger.MeasureChanged);
+			}
 		}
 
 		/// <summary>
