@@ -53,8 +53,10 @@ public class PathMeasureTests : BaseTestFixture
 		Assert.Equal(96, size.Height, 0);
 	}
 
-	[Fact]
-	public void UniformPathWithStrokeThickerThanHeightRequestDoesNotMeasureNegative()
+	[Theory]
+	[InlineData(400, 8)]
+	[InlineData(4, 4)]
+	public void UniformPathWithStrokeThickerThanHeightRequestDoesNotMeasureNegative(double availableWidth, double expectedWidth)
 	{
 		var path = new Path
 		{
@@ -65,10 +67,10 @@ public class PathMeasureTests : BaseTestFixture
 			HeightRequest = 2,
 		};
 
-		var size = ((IView)path).Measure(400, double.PositiveInfinity);
+		var size = ((IView)path).Measure(availableWidth, double.PositiveInfinity);
 
-		// The width is the stroke inset, and the frame keeps the requested height.
-		Assert.Equal(new Size(8, 2), size);
+		// The auto-sized width is the stroke inset capped at the available width; the requested height is kept.
+		Assert.Equal(new Size(expectedWidth, 2), size);
 	}
 
 	[Fact]

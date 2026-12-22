@@ -509,11 +509,15 @@ namespace Microsoft.Maui.Controls.Shapes
 			bool includesMargin = aspect == Stretch.Uniform || this is Line or Path or Polyline;
 			bool isWidthBounded = false;
 			bool isHeightBounded = false;
+			double availableWidth = double.PositiveInfinity;
+			double availableHeight = double.PositiveInfinity;
 
 			if (aspect == Stretch.Uniform)
 			{
 				widthConstraint = Math.Max(0, widthConstraint - Margin.HorizontalThickness);
 				heightConstraint = Math.Max(0, heightConstraint - Margin.VerticalThickness);
+				availableWidth = widthConstraint;
+				availableHeight = heightConstraint;
 
 				IView view = this;
 				// Use the same min/max-clamped explicit requests for scaling and frame sizing.
@@ -592,12 +596,15 @@ namespace Microsoft.Maui.Controls.Shapes
 			result.Width += strokeInset;
 
 			// Explicit requests size the Uniform frame; the drawing is scaled and centered inside it.
+			// Auto-sized axes stay within the space the parent offered.
 			if (aspect == Stretch.Uniform)
 			{
 				IView view = this;
-				result.Width = LayoutManager.ResolveConstraints(double.PositiveInfinity,
+				result.Width = LayoutManager.ResolveConstraints(
+					Dimension.IsExplicitSet(view.Width) ? double.PositiveInfinity : availableWidth,
 					view.Width, result.Width, view.MinimumWidth, view.MaximumWidth);
-				result.Height = LayoutManager.ResolveConstraints(double.PositiveInfinity,
+				result.Height = LayoutManager.ResolveConstraints(
+					Dimension.IsExplicitSet(view.Height) ? double.PositiveInfinity : availableHeight,
 					view.Height, result.Height, view.MinimumHeight, view.MaximumHeight);
 			}
 
