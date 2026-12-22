@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading.Tasks;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Handlers;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Handlers;
 using Microsoft.Maui.Hosting;
@@ -21,6 +22,7 @@ namespace Microsoft.Maui.DeviceTests
 				{
 					handlers.AddHandler<Label, LabelHandler>();
 					handlers.AddHandler<Entry, EntryHandler>();
+					handlers.AddHandler<BoxView, BoxViewHandler>();
 					handlers.AddHandler<IContentView, ContentViewHandler>();
 					handlers.AddHandler<Grid, LayoutHandler>();
 					handlers.AddHandler<HorizontalStackLayout, LayoutHandler>();
@@ -29,6 +31,35 @@ namespace Microsoft.Maui.DeviceTests
 					handlers.AddHandler<FocusableContentView, FocusableContentViewHandler>();
 #endif
 				});
+			});
+		}
+
+		[Theory]
+		[InlineData(50, 1)]
+		[InlineData(0, 2)]
+		public async Task ClipsTransformedContent(double translationY, double scale)
+		{
+			SetupBuilder();
+
+			var contentView = new Controls.ContentView
+			{
+				IsClippedToBounds = true,
+				WidthRequest = 100,
+				HeightRequest = 100,
+				HorizontalOptions = LayoutOptions.Start,
+				VerticalOptions = LayoutOptions.Start,
+				Content = new BoxView { Color = Colors.Blue, TranslationY = translationY, Scale = scale }
+			};
+			var root = new Grid { Background = Colors.White, WidthRequest = 160, HeightRequest = 160, Children = { contentView } };
+			Point[] points = [new(50, 75), new(50, 125)];
+
+			await AttachAndRun(root, async (LayoutHandler handler) =>
+			{
+				var platformView = handler.ToPlatform();
+				using var clipped = await platformView.AssertColorsAtPointsAsync([Colors.Blue, Colors.White], points, MauiContext);
+
+				contentView.IsClippedToBounds = false;
+				using var unclipped = await platformView.AssertColorsAtPointsAsync([Colors.Blue, Colors.Blue], points, MauiContext);
 			});
 		}
 

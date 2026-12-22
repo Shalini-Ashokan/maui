@@ -30,6 +30,7 @@ namespace Microsoft.Maui.Platform
 		float _contentClipStrokeThickness;
 		IBorderStroke? _borderStroke;
 		FrameworkElement? _content;
+		RectangleGeometry? _boundsClip;
 
 		internal Path? BorderPath => _borderPath;
 		internal IBorderStroke? BorderStroke => _borderStroke;
@@ -134,10 +135,24 @@ namespace Microsoft.Maui.Platform
 
 			var size = new global::Windows.Foundation.Size(Math.Max(0, actual.Width), Math.Max(0, actual.Height));
 
+			if (_boundsClip is not null)
+				_boundsClip.Rect = new global::Windows.Foundation.Rect(0, 0, size.Width, size.Height);
+
 			// We need to update the clip since the content's position might have changed
 			UpdateClip(_borderStroke?.Shape, size.Width, size.Height);
 
 			return actual;
+		}
+
+		internal void SetClipsToBounds(bool clipsToBounds)
+		{
+			if (clipsToBounds == (_boundsClip is not null))
+				return;
+
+			_boundsClip = clipsToBounds
+				? new RectangleGeometry { Rect = new global::Windows.Foundation.Rect(0, 0, ActualWidth, ActualHeight) }
+				: null;
+			Clip = _boundsClip;
 		}
 
 		protected override AutomationPeer OnCreateAutomationPeer()

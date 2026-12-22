@@ -350,6 +350,7 @@ public static partial class AppHostBuilderExtensions
 		TabbedPage.RemapForControls();
 		TimePicker.RemapForControls();
 		Layout.RemapForControls();
+		TemplatedView.RemapForControls();
 		ScrollView.RemapForControls();
 		RefreshView.RemapForControls();
 		Shape.RemapForControls();

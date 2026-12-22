@@ -27,6 +27,7 @@ namespace Microsoft.Maui.Platform
 		readonly Context _context;
 		bool _didSafeAreaEdgeConfigurationChange = true;
 		bool _isInsetListenerSet;
+		bool _clipsToBounds;
 
 		public ContentViewGroup(Context context) : base(context)
 		{
@@ -161,6 +162,9 @@ namespace Microsoft.Maui.Platform
 
 			CrossPlatformArrange(destination);
 
+			if (changed && _clipsToBounds)
+				PlatformInterop.SetClipBounds(this, 0, 0, right - left, bottom - top);
+
 			// Overlap-based padding otherwise stays stale after a safe-area view resizes. See #36269.
 			if (_isInsetListenerSet &&
 				(_didSafeAreaEdgeConfigurationChange ||
@@ -169,6 +173,18 @@ namespace Microsoft.Maui.Platform
 				ViewCompat.RequestApplyInsets(this);
 				_didSafeAreaEdgeConfigurationChange = false;
 			}
+		}
+
+		internal void SetClipsToBounds(bool clipsToBounds)
+		{
+			if (_clipsToBounds == clipsToBounds)
+				return;
+
+			_clipsToBounds = clipsToBounds;
+			if (clipsToBounds)
+				PlatformInterop.SetClipBounds(this, 0, 0, Width, Height);
+			else
+				ClipBounds = null;
 		}
 
 		protected override void OnConfigurationChanged(Configuration? newConfig)
