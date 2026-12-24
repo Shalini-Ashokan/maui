@@ -19,6 +19,54 @@ namespace Microsoft.Maui.DeviceTests
 	[Category(TestCategory.Gesture)]
 	public class GestureTests : ControlsHandlerTestBase
 	{
+		[Theory]
+		[InlineData(true, false, 1, 0)]
+		[InlineData(true, true, 0, 1)]
+		[InlineData(false, false, 0, 0)]
+		public async Task TapOnFrameRespectsGestureTargets(bool parentHasTap, bool frameHasTap, int expectedParentTaps, int expectedFrameTaps)
+		{
+			EnsureHandlerCreated(builder => builder.ConfigureMauiHandlers(handlers =>
+			{
+				handlers.AddHandler<Grid, LayoutHandler>();
+				handlers.AddHandler<ContentView, ContentViewHandler>();
+#pragma warning disable CS0618 // Exercise the compatibility Frame renderer.
+				handlers.AddHandler<Frame, Microsoft.Maui.Controls.Handlers.Compatibility.FrameRenderer>();
+#pragma warning restore CS0618
+			}));
+
+			var parentTaps = 0;
+			var frameTaps = 0;
+			var siblingTaps = 0;
+#pragma warning disable CS0618 // Exercise the compatibility Frame renderer.
+			var frame = new Frame { Content = new Grid() };
+#pragma warning restore CS0618
+			if (frameHasTap)
+			{
+				frame.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => frameTaps++) });
+			}
+
+			var contentView = new ContentView { Content = new Grid { frame } };
+			if (parentHasTap)
+			{
+				contentView.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => parentTaps++) });
+			}
+
+			var sibling = new Grid { GestureRecognizers = { new TapGestureRecognizer { Command = new Command(() => siblingTaps++) } } };
+			var layout = new Grid { WidthRequest = 160, HeightRequest = 160, Children = { sibling, contentView } };
+
+			await CreateHandlerAndAddToWindow<LayoutHandler>(layout, async handler =>
+			{
+				var (target, x, y) = await GetDispatchTarget(layout);
+				long downTime = global::Android.OS.SystemClock.UptimeMillis();
+				DispatchTouchEvent(target, downTime, downTime, MotionEventActions.Down, x, y);
+				DispatchTouchEvent(target, downTime, downTime + 50, MotionEventActions.Up, x, y);
+
+				Assert.Equal(expectedParentTaps, parentTaps);
+				Assert.Equal(expectedFrameTaps, frameTaps);
+				Assert.Equal(0, siblingTaps);
+			});
+		}
+
 		[Fact]
 		public async Task SwipeOnScrollViewChildRaisesParentSwipeWithoutInterruptingScroll()
 		{

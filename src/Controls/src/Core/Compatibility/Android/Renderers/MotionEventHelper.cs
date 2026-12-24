@@ -1,5 +1,6 @@
 #nullable disable
 using Android.Views;
+using Microsoft.Maui.Controls.Internals;
 
 namespace Microsoft.Maui.Controls.Compatibility.Platform.Android
 {
@@ -23,7 +24,22 @@ namespace Microsoft.Maui.Controls.Compatibility.Platform.Android
 				return false;
 			}
 
-			return true;
+			// Decline the initial unhandled touch so Android can route the sequence to the ancestor.
+			return motionEvent.ActionMasked != MotionEventActions.Down || !HasTappableAncestor(_element);
+		}
+
+		static bool HasTappableAncestor(VisualElement element)
+		{
+			for (var ancestor = element.RealParent; ancestor != null; ancestor = ancestor.RealParent)
+			{
+				if (ancestor is View { IsEnabled: true, InputTransparent: false } view &&
+					view.GestureRecognizers.HasAnyGesturesFor<TapGestureRecognizer>())
+				{
+					return true;
+				}
+			}
+
+			return false;
 		}
 
 		public void UpdateElement(VisualElement element)
