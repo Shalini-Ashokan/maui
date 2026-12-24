@@ -23,8 +23,20 @@ namespace Microsoft.Maui.Platform
 
 		public static void UpdateCornerRadius(this UIButton platformButton, IButtonStroke buttonStroke)
 		{
-			if (buttonStroke.CornerRadius >= 0)
-				platformButton.Layer.CornerRadius = buttonStroke.CornerRadius;
+			var radius = buttonStroke.CornerRadius;
+			if (platformButton.Configuration is { } config)
+			{
+				// UIKit can overwrite the layer radius during layout, so the configuration must match it.
+				radius = Math.Max(0, radius);
+				config.CornerStyle = UIButtonConfigurationCornerStyle.Fixed;
+				var background = config.Background;
+				background.CornerRadius = radius;
+				config.Background = background;
+				platformButton.Configuration = config;
+			}
+
+			if (radius >= 0)
+				platformButton.Layer.CornerRadius = radius;
 		}
 
 		public static void UpdateText(this UIButton platformButton, IText button)
